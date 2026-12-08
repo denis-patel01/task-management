@@ -1,0 +1,208 @@
+/* Task Desk — "Sync to Sheet" (Google Sheet copy) + read-only manager link.  Designed & built by Denis Patel.
+
+   Owner:   Sync to Sheet → POSTs every task (no screenshots) to the user's own Apps Script web app,
+            which fills the first sheet, a Journal sheet and a hidden full-data sheet.
+   Manager: opens  …/task-management/#sheet=<script id>&key=<secret>  → the app loads that data from the
+            sheet and shows everything view-only. Nothing is saved in the manager's browser.            */
+'use strict';
+
+const GSheet = (() => {
+  const LS = 'sheetSync';
+  let cfg = JSON.parse(localStorage.getItem(LS) || 'null');      // { id, key, auto, last, rows, sheetUrl, err }
+  let busy = false, again = false, timer = 0;
+  const execUrl = id => `https://script.google.com/macros/s/${id}/exec`;
+  const persist = () => localStorage.setItem(LS, JSON.stringify(cfg));
+  const newKey = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  const linkOf = c => `${location.origin}${location.pathname}#sheet=${c.id}&key=${c.key}`;
+
+  const m = location.hash.match(/sheet=([\w-]{20,})&key=([\w-]{16,})/);
+  const viewer = m ? { id: m[1], key: m[2] } : null;
+  if (viewer) window.VIEW_ONLY = true;
+
+  /** accepts the Web app URL, or a manager link (to connect a second device of your own) */
+  function parseInput(s) {
+    s = s.trim();
+    const link = s.match(/sheet=([\w-]{20,})&key=([\w-]{16,})/);
+    if (link) return { id: link[1], key: link[2] };
+    const u = s.match(/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/([\w-]{20,})\/(?:exec|dev)/);
+    if (u) return { id: u[1] };
+    if (/docs\.google\.com\/spreadsheets/.test(s)) throw new Error('That is the Sheet’s own address. Paste the “Web app URL” from Apps Script → Deploy instead (it starts with https://script.google.com/macros/s/…)');
+    throw new Error('Paste the Web app URL — it looks like https://script.google.com/macros/s/…/exec');
+  }
+
+  async function call(id, body) {
+    let r;
+    try { r = await fetch(execUrl(id), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }); }
+    catch { throw new Error('Could not reach Google — check the internet connection and the Web app URL'); }
+    const txt = await r.text();
+    let res;
+    try { res = JSON.parse(txt); } catch { throw new Error('The sheet script did not answer properly. In Apps Script check: Deploy → Web app, “Who has access: Anyone”'); }
+    if (!res.ok) {
+      if (res.error === 'wrong key') throw new Error('This sheet belongs to a different key. Paste your manager link into Sheet settings, or run resetKey() in Apps Script');
+      if (res.error === 'nothing synced yet') throw new Error('Nothing has been sent to this sheet yet — press “Sync to Sheet” first');
+      throw new Error(res.error || 'Unknown error from the sheet script');
+    }
+    return res;
+  }
+
+  /* ---------------- what goes to the sheet ---------------- */
+  const when = ts => ts ? new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  function payload() {
+    const list = [...tasks].sort((a, b) => a.no - b.no);
+    const mark = { done: '✓', progress: '▶', pending: '○' };
+    const rows = list.map(t => {
+      const st = stepsOf(t), d = st.filter(x => x.status === 'done').length;
+      return [String(t.no), t.text, STATUS_LABEL[t.status], PRIO_LABEL[t.prio], t.module || '', t.who || '', t.assignee || me(),
+        st.length ? `${d} of ${st.length}` : '', st.map(x => `${mark[x.status] || '○'} ${x.text}${x.who ? ` (${x.who})` : ''}`).join('\n'),
+        t.due || '', t.plan || '', when(t.createdAt), when(t.startedAt), when(t.completedAt),
+        (t.notes || []).length ? t.notes[t.notes.length - 1].text : '', (t.images || []).length ? String(t.images.length) : '', when(t.updatedAt)];
+    });
+    const header = ['No.', 'Task', 'Status', 'Priority', 'Module', 'Asked by', 'Assigned to', 'Steps done', 'Steps', 'Due', 'Planned for',
+      'Created', 'Started', 'Completed', 'Latest note', 'Screenshots', 'Last updated'];
+    const jr = [...journal].filter(e => e.learned || e.plan || e.notes).sort((a, b) => (a.id < b.id ? 1 : -1)).map(e => [e.id, e.learned || '', e.plan || '', e.notes || '']);
+    return {
+      sheet: { header, rows },
+      journalSheet: { header: ['Date', 'Learned', 'Plan for tomorrow', 'Notes'], rows: jr },
+      data: {
+        owner: me(), at: now(), v: 1,
+        tasks: list.map(({ images, _sha, _syncedAt, ...t }) => ({ ...t, images: [], imgCount: (images || []).length })),
+        journal: journal.map(({ _sha, _syncedAt, ...e }) => e),
+      },
+    };
+  }
+
+  /* ---------------- owner: Sync to Sheet ---------------- */
+  async function push(quiet) {
+    if (!cfg?.id) { openSettings(); return; }
+    if (busy) { again = true; return; }
+    busy = true; paint();
+    try {
+      const res = await call(cfg.id, { action: 'write', key: cfg.key, ...payload() });
+      Object.assign(cfg, { last: now(), rows: res.rows, err: '' });
+      if (res.sheetUrl) cfg.sheetUrl = res.sheetUrl;
+      persist();
+      if (!quiet) toast(`✅ ${plural(res.rows, 'task')} sent to Google Sheet`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
+    } catch (e) {
+      cfg.err = e.message; persist();
+      if (!quiet) toast('Sheet sync failed — ' + e.message);
+    }
+    busy = false; paint();
+    if (again) { again = false; push(true); }
+  }
+  /** called after every save; only sends when "send automatically" is ticked */
+  function changed() {
+    if (!cfg?.id || !cfg.auto || window.VIEW_ONLY) return;
+    clearTimeout(timer); timer = setTimeout(() => push(true), 20000);
+  }
+
+  function paint() {
+    const b = $('#btnSheet'); if (!b) return;
+    const label = busy ? 'Sending…' : !cfg?.id ? 'Sync to Sheet' : cfg.err ? 'Sheet problem' : 'Sync to Sheet';
+    b.innerHTML = ic(busy ? 'sync' : cfg?.err ? 'alert' : 'table') + `<span>${label}</span>`;
+    b.classList.toggle('busy', busy);
+    b.classList.toggle('err', !!cfg?.err && !busy);
+    b.classList.toggle('ok', !!cfg?.id && !cfg.err && !busy);
+    b.title = !cfg?.id ? 'Set up a Google Sheet copy of your tasks' : cfg.err ? cfg.err
+      : `Send all tasks to your Google Sheet now · last sent ${cfg.last ? ago(cfg.last) : 'never'}`;
+    const info = $('#sheetInfo');
+    if (info) {
+      info.innerHTML = !cfg?.id ? 'Not connected yet.'
+        : `Connected. ${cfg.err ? `<span class="warn">${esc(cfg.err)}</span>` : `Last sent: <b>${cfg.last ? fmt(cfg.last) : 'never'}</b>${cfg.rows != null ? ` · ${plural(cfg.rows, 'task')}` : ''}`}`;
+      $('#sheetConnect').textContent = cfg?.id ? 'Save' : 'Connect & send now';
+      $('#sheetPush').hidden = $('#sheetLinkBox').hidden = $('#sheetOff').hidden = !cfg?.id;
+      $('#sheetOpen').hidden = !cfg?.sheetUrl;
+      if (cfg?.id) $('#sheetLink').value = linkOf(cfg);
+      $('#sheetAuto').checked = !!cfg?.auto;
+    }
+  }
+
+  function openSettings() {
+    $('#sheetModal').hidden = false;
+    $('#sheetUrl').value = cfg?.id ? execUrl(cfg.id) : '';
+    paint();
+  }
+
+  function bindOwner() {
+    $('#btnSheet').onclick = () => cfg?.id ? push() : openSettings();
+    $('#btnSheetMore').onclick = openSettings;
+    $('#syncToSheet').onclick = () => { $('#syncModal').hidden = true; openSettings(); };
+    $('#sheetModal').addEventListener('click', e => { if (e.target.id === 'sheetModal' || e.target.closest('[data-close]')) $('#sheetModal').hidden = true; });
+    $('#sheetCopyScript').onclick = async () => {
+      try { copyOut(await (await fetch('google-sheet-script.js', { cache: 'no-cache' })).text(), '📋 Script copied — paste it in Apps Script'); }
+      catch { toast('Could not load the script — open it with the “view” link and copy it'); }
+    };
+    $('#sheetConnect').onclick = async () => {
+      let p;
+      try { p = parseInput($('#sheetUrl').value); } catch (e) { $('#sheetInfo').innerHTML = `<span class="warn">${esc(e.message)}</span>`; return; }
+      const sameSheet = cfg?.id === p.id;
+      cfg = { ...(sameSheet ? cfg : {}), id: p.id, key: p.key || (sameSheet ? cfg.key : null) || cfg?.key || newKey(), auto: $('#sheetAuto').checked, err: '' };
+      persist(); paint();
+      await push();
+    };
+    $('#sheetPush').onclick = () => push();
+    $('#sheetAuto').onchange = e => { if (cfg?.id) { cfg.auto = e.target.checked; persist(); if (cfg.auto) changed(); } };
+    $('#sheetCopyLink').onclick = () => copyOut(linkOf(cfg), '🔗 Manager link copied — send it to your manager');
+    $('#sheetOpen').onclick = () => cfg?.sheetUrl && window.open(cfg.sheetUrl, '_blank', 'noopener');
+    $('#sheetOff').onclick = () => {
+      if (!confirm('Stop sending to this Google Sheet on this device? The sheet and the manager link keep the data already sent.')) return;
+      cfg = null; localStorage.removeItem(LS); paint();
+    };
+    paint();
+    setInterval(paint, 60000);
+  }
+
+  /* ---------------- manager: view-only link ---------------- */
+  let raw = null, restoreT = 0;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function applyData(data) {
+    raw = data;
+    window.VIEW_OWNER = data.owner || 'Owner';
+    tasks = clone(data.tasks || []);
+    journal = clone(data.journal || []);
+  }
+  function bar(html) { const el = $('#viewerBar'); el.innerHTML = html; el.hidden = false; }
+  function barInfo() {
+    bar(`<span class="vb-eye">${ic('eye')}</span><span><b>View only</b> · ${esc(window.VIEW_OWNER)}’s tasks, shared from Google Sheet · updated ${raw?.at ? ago(raw.at) : '—'}</span>
+      <span class="spacer"></span><button class="soft-btn small" id="vbRefresh">${ic('sync')}<span>Refresh</span></button>`);
+    $('#vbRefresh').onclick = () => reload(true);
+  }
+  async function reload(manual) {
+    try {
+      const res = await call(viewer.id, { action: 'read', key: viewer.key });
+      applyData(res.data);
+      barInfo();
+      document.title = `${window.VIEW_OWNER}’s tasks · Task Desk`;
+      render();
+      if (manual) toast('✅ Up to date');
+    } catch (e) {
+      const msg = /different key|Nothing has been sent/.test(e.message) ? 'This link is old or incomplete — please ask for a fresh link.' : e.message;
+      bar(`<span class="vb-eye err">${ic('alert')}</span><span><b>Could not load the shared tasks.</b> ${esc(msg)}</span><span class="spacer"></span><button class="soft-btn small" id="vbRefresh">Try again</button>`);
+      $('#vbRefresh').onclick = () => reload(true);
+    }
+  }
+  /** makes every editing control read-only; runs after each render */
+  function lock() {
+    $$('#npText, #pageJournal textarea, #modal textarea, #modal input').forEach(el => { el.readOnly = true; });
+    $$('#modal select').forEach(el => { el.disabled = true; });
+    $$('#excel .xc').forEach(el => { el.contentEditable = 'false'; });
+    $$('.card[draggable]').forEach(el => { el.draggable = false; });
+  }
+  /** any edit that slips through is undone and explained */
+  function blocked() {
+    toast(`👀 View only — ask ${window.VIEW_OWNER || 'the owner'} to change this`);
+    clearTimeout(restoreT);
+    restoreT = setTimeout(() => { if (raw) { applyData(raw); render(); } }, 400);
+  }
+  async function startViewer() {
+    document.body.classList.add('viewer');
+    DB.put = DB.del = async () => {};                       // never write into the manager's own storage
+    const r0 = render, m0 = renderModal;
+    window.render = function () { r0.apply(this, arguments); lock(); };
+    window.renderModal = function () { m0.apply(this, arguments); lock(); };
+    bar(`<span class="vb-eye">${ic('sync')}</span><span>Loading shared tasks from Google Sheet…</span>`);
+    await reload(false);
+    setInterval(() => { if (!openId) reload(false); }, 120000);
+  }
+
+  return { viewer, push, changed, blocked, startViewer, bindOwner, get on() { return !!cfg?.id; } };
+})();

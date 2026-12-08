@@ -48,7 +48,7 @@ const DB = (() => {
 let tasks = [];
 let journal = []; // one entry per day: { id: 'YYYY-MM-DD', learned, plan, notes }
 const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '' };
-const me = () => localStorage.getItem('me') || 'Me';
+const me = () => window.VIEW_OWNER || localStorage.getItem('me') || 'Me';
 let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
 
@@ -57,9 +57,11 @@ const uid = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nextNo = () => tasks.reduce((m, t) => Math.max(m, t.no || 0), 0) + 1;
 
 function save(task) {
+  if (window.VIEW_ONLY) return GSheet.blocked();
   task.updatedAt = now();
   DB.put(task).catch(err => toast('Could not save: ' + err.message));
   Sync.schedule();
+  GSheet.changed();
 }
 function log(task, text, k) { (task.log ||= []).push(k ? { at: now(), text, k } : { at: now(), text }); }
 
@@ -261,14 +263,108 @@ function setStepStatus(t, st, s) {
     toast(`All ${steps.length} steps of #${t.no} are done`, 'Complete task', () => { setStatus(t, 'done'); render(); });
 }
 function removeTask(t) {
+  if (window.VIEW_ONLY) return GSheet.blocked();
   tasks = tasks.filter(x => x.id !== t.id);
-  DB.del(t.id); Sync.markDeleted(t.id); render();
+  DB.del(t.id); Sync.markDeleted(t.id); GSheet.changed(); render();
   toast(`🗑 Task #${t.no} deleted`, 'Undo', () => {
     Sync.unmarkDeleted(t.id);
     t._sha = null; // re-upload as if new, in case the delete already reached GitHub
     tasks.push(t); save(t); render();
   });
 }
+/* ---------------- select many tasks → delete / edit together ---------------- */
+const pick = { on: false, ids: new Set(), last: null };
+const pickable = () => state.page === 'tasks' && (state.view === 'list' || state.view === 'board');
+const pickVisible = () => (pickable() ? filtered() : []);
+const pickedTasks = () => tasks.filter(t => pick.ids.has(t.id));
+function setPickMode(on) {
+  if (on && window.VIEW_ONLY) return GSheet.blocked();
+  pick.on = on; pick.ids.clear(); pick.last = null;
+  document.body.classList.toggle('picking', on);
+  $('#btnSelect').classList.toggle('sel', on);
+  if (on && !pickable()) { if (state.page !== 'tasks') setPage('tasks'); if (!pickable()) return setView('list'); }
+  render();
+}
+function togglePick(id, range) {
+  const ids = pickVisible().map(t => t.id), a = ids.indexOf(pick.last), b = ids.indexOf(id);
+  if (range && a >= 0 && b >= 0) { // Shift+click picks everything in between
+    const add = !pick.ids.has(id);
+    ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => (add ? pick.ids.add(x) : pick.ids.delete(x)));
+  } else if (pick.ids.has(id)) pick.ids.delete(id); else pick.ids.add(id);
+  pick.last = id; render();
+}
+function pickAll() {
+  const vis = pickVisible();
+  const all = vis.length && vis.every(t => pick.ids.has(t.id));
+  vis.forEach(t => (all ? pick.ids.delete(t.id) : pick.ids.add(t.id)));
+  render();
+}
+function renderPickBar() {
+  const bar = $('#pickBar');
+  if (!pick.on || !pickable()) { bar.hidden = true; return; }
+  for (const id of pick.ids) if (!tasks.some(t => t.id === id)) pick.ids.delete(id);
+  const vis = pickVisible(), n = pick.ids.size;
+  const shown = vis.filter(t => pick.ids.has(t.id)).length;
+  bar.hidden = false;
+  $('#pkAll').checked = vis.length > 0 && shown === vis.length;
+  $('#pkAll').indeterminate = shown > 0 && shown < vis.length;
+  $('#pkAllLbl').textContent = `Select all (${vis.length})`;
+  $('#pkCount').textContent = n ? `${n} selected` + (n > shown ? ` · ${n - shown} hidden by filter` : '') : 'Tap tasks to select';
+  $$('#pickBar [data-need]').forEach(b => { b.disabled = !n; });
+}
+function removeMany(list) {
+  if (!list.length) return;
+  if (window.VIEW_ONLY) return GSheet.blocked();
+  if (!confirm(`Delete ${list.length} task${list.length > 1 ? 's' : ''}? (You can press Undo right after.)`)) return;
+  const gone = new Set(list.map(t => t.id));
+  tasks = tasks.filter(t => !gone.has(t.id));
+  list.forEach(t => { DB.del(t.id); Sync.markDeleted(t.id); });
+  GSheet.changed();
+  pick.ids.clear(); render();
+  toast(`🗑 ${list.length} task${list.length > 1 ? 's' : ''} deleted`, 'Undo', () => {
+    list.forEach(t => { Sync.unmarkDeleted(t.id); t._sha = null; tasks.push(t); save(t); });
+    render();
+  });
+}
+function doneMany(list) {
+  const open = list.filter(t => t.status !== 'done');
+  if (!open.length) return toast('All selected tasks are already completed');
+  const prev = open.map(t => [t, t.status]);
+  open.forEach(t => setStatus(t, 'done'));
+  render();
+  toast(`🎉 ${open.length} task${open.length > 1 ? 's' : ''} completed`, 'Undo', () => { prev.forEach(([t, s]) => setStatus(t, s)); render(); });
+}
+function openBulkEdit() {
+  const n = pick.ids.size; if (!n) return;
+  $('#bTitle').textContent = `Edit ${n} task${n > 1 ? 's' : ''}`;
+  $$('#bulkModal select, #bulkModal input').forEach(el => { if (el.type === 'checkbox') el.checked = false; else el.value = ''; });
+  $('#bDue').disabled = false;
+  $('#bulkModal').hidden = false;
+}
+function applyBulkEdit() {
+  const list = pickedTasks(); if (!list.length) return;
+  const v = sel => $(sel).value.trim();
+  const sets = [['prio', v('#bPrio')], ['module', v('#bModule')], ['who', v('#bWho')], ['assignee', v('#bAssignee')]].filter(([, x]) => x);
+  if ($('#bDueClear').checked) sets.push(['due', '']); else if (v('#bDue')) sets.push(['due', v('#bDue')]);
+  const plan = v('#bPlan');
+  if (plan) sets.push(['plan', plan === 'clear' ? '' : plan === 'today' ? todayStr() : addDays(todayStr(), 1)]);
+  const status = v('#bStatus');
+  if (!sets.length && !status) return toast('Choose at least one thing to change');
+  const LBL = { prio: 'Priority', module: 'Module', who: 'Asked by', assignee: 'Assigned to', due: 'Due date', plan: 'Planned for' };
+  const show = (k, x) => (k === 'prio' ? PRIO_LABEL[x] : x) || '—';
+  let n = 0;
+  for (const t of list) {
+    let changed = false;
+    for (const [k, x] of sets) if ((t[k] || '') !== x) { log(t, `${LBL[k]}: ${show(k, t[k])} → ${show(k, x)} (bulk edit)`); t[k] = x; changed = true; }
+    if (status && t.status !== status) { setStatus(t, status); changed = true; } // setStatus also saves
+    else if (changed) save(t);
+    if (changed) n++;
+  }
+  $('#bulkModal').hidden = true;
+  render();
+  toast(n ? `✏️ ${n} task${n > 1 ? 's' : ''} updated` : 'Nothing to change — they already had these values');
+}
+
 async function copyText(t) {
   const txt = `#${t.no} [${PRIO_LABEL[t.prio]}] [${STATUS_LABEL[t.status]}]${t.who ? ' – ' + t.who : ''}\n${t.text}`;
   await navigator.clipboard.writeText(txt);
@@ -317,6 +413,8 @@ function filtered() {
 /* ---------------- icons (inline SVG, lucide-style) ---------------- */
 const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
+  checkSquare: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   play: '<polygon points="7 4 19 12 7 20 7 4"/>',
   pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
@@ -350,6 +448,8 @@ const ICONS = {
   listChecks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/>',
   book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/>',
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/>',
@@ -397,7 +497,9 @@ function cardHTML(t) {
       ? btn('pending', '', 'pause', 'Pause') + btn('done', 'finish', 'check', 'Done')
       : btn('pending', '', 'undo', 'Reopen');
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
-  return `<article class="card p-${t.prio} s-${t.status}" data-id="${t.id}" draggable="true" style="${fresh ? '' : 'animation:none'}">
+  const picked = pick.on && pick.ids.has(t.id);
+  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}" data-id="${t.id}" draggable="${pick.on ? 'false' : 'true'}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+    <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top">
       <span class="no">#${t.no}</span>
       <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>
@@ -424,13 +526,20 @@ function renderStats() {
   const prog = tasks.filter(t => t.status === 'progress').length;
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const doneToday = tasks.filter(t => t.status === 'done' && t.completedAt >= start).length;
-  const kpi = (cls, go, icon, n, label) =>
-    `<button class="kpi ${cls}" data-go="${go}"><div class="kpi-ic">${ic(icon)}</div><div><div class="kpi-num">${n}</div><div class="kpi-lbl">${label}</div></div></button>`;
+  const done = tasks.length - open.length;
+  const myDay = tasks.filter(isMyDay).length;
+  // the cards are also the list filter: the one you are looking at is highlighted
+  const cur = state.status === 'open' && state.prio === 'urgent' ? 'urgent' : state.status;
+  const kpi = (cls, go, icon, n, label, tip) =>
+    `<button class="kpi ${cls}${cur === go ? ' on' : ''}" data-go="${go}" title="${tip}" aria-pressed="${cur === go}"><div class="kpi-ic">${ic(icon)}</div><div class="kpi-body"><div class="kpi-num">${n}</div><div class="kpi-lbl">${label}</div></div></button>`;
   $('#stats').innerHTML =
-    kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent open') +
-    kpi('k-pending', 'pending', 'inbox', pending, 'Pending') +
-    kpi('k-progress', 'progress', 'loader', prog, 'In progress') +
-    kpi('k-done', 'done', 'checkCircle', doneToday, 'Done today');
+    kpi('k-open', 'open', 'listChecks', open.length, 'Open', 'Everything not done yet') +
+    kpi('k-myday', 'today', 'target', myDay, 'My Day', 'Tasks you planned for today') +
+    kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent', 'Urgent tasks not done yet') +
+    kpi('k-pending', 'pending', 'inbox', pending, 'Pending', 'Not started yet') +
+    kpi('k-progress', 'progress', 'loader', prog, 'In progress', 'Being worked on') +
+    kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
+    kpi('k-all', 'all', 'board', tasks.length, 'All', 'Every task, done or not');
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
@@ -449,6 +558,7 @@ function renderStats() {
 
 function render() {
   renderStats();
+  renderPickBar();
   if (state.page !== 'tasks') { if (typeof renderPage === 'function') renderPage(); if (openId) renderModal(); return; }
   const list = filtered();
   if (state.view === 'excel') renderExcel(list);
@@ -685,7 +795,7 @@ const Sync = (() => {
   }
 
   async function run() {
-    if (!cfg) return;
+    if (!cfg || window.VIEW_ONLY) return;
     if (busy) { again = true; return; }
     if (!navigator.onLine) { lastErr = 'Offline — will sync when back online'; return status(); }
     busy = true; status();
@@ -741,7 +851,7 @@ const Sync = (() => {
   }
 
   function schedule(ms = 1500) {
-    if (!cfg) return;
+    if (!cfg || window.VIEW_ONLY) return;
     clearTimeout(timer); timer = setTimeout(run, ms);
   }
 
@@ -822,7 +932,7 @@ const Sync = (() => {
 /* ---------------- events ---------------- */
 function setStatusTab(s) {
   state.status = s;
-  $$('#statusTabs button').forEach(b => b.classList.toggle('sel', b.dataset.s === s));
+  renderStats(); // highlights the card that matches the list
 }
 function setPage(p) {
   if (p !== 'tasks') npFlush();
@@ -837,9 +947,9 @@ function setPage(p) {
 function setView(v) {
   if (state.view === 'notepad' && v !== 'notepad') npFlush();
   state.view = v;
+  if (pick.on && !pickable()) { pick.on = false; pick.ids.clear(); document.body.classList.remove('picking'); $('#btnSelect').classList.remove('sel'); }
   $$('.view-toggle button').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
   $('#list').hidden = v !== 'list'; $('#board').hidden = v !== 'board'; $('#notepad').hidden = v !== 'notepad'; $('#excel').hidden = v !== 'excel';
-  $('#statusTabs').style.visibility = v === 'board' ? 'hidden' : '';
   localStorage.setItem('view', v);
   render();
 }
@@ -899,7 +1009,13 @@ function bind() {
     if (e.key === 'Escape') {
       if (!$('#lightbox').hidden) return ($('#lightbox').hidden = true);
       if (!$('#help').hidden) return ($('#help').hidden = true);
+      if (!$('#bulkModal').hidden) return ($('#bulkModal').hidden = true);
       if (openId) return closeModal();
+      if (pick.on) return setPickMode(false);
+    }
+    if (pick.on && pickable() && !openId && $('#bulkModal').hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); return pickAll(); }
+      if (e.key === 'Delete' && pick.ids.size) { e.preventDefault(); return removeMany(pickedTasks()); }
     }
     if (e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
       e.preventDefault(); setDraftPrio(['urgent', 'high', 'medium', 'low'][+e.key - 1]); return;
@@ -912,7 +1028,6 @@ function bind() {
   });
 
   // toolbar
-  $('#statusTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setStatusTab(b.dataset.s); render(); };
   $('#fPrio').onchange = e => { state.prio = e.target.value; render(); };
   $('#fSort').onchange = e => { state.sort = e.target.value; render(); };
   $('#fSearch').oninput = e => { state.q = e.target.value; render(); };
@@ -921,14 +1036,15 @@ function bind() {
     const b = e.target.closest('[data-go]'); if (!b) return;
     const go = b.dataset.go;
     if (go === 'urgent') { setStatusTab('open'); state.prio = 'urgent'; $('#fPrio').value = 'urgent'; }
-    else { setStatusTab(go); state.prio = ''; $('#fPrio').value = ''; }
-    if (state.view === 'board') setView('list'); else render();
+    else { setStatusTab(go); if (state.prio === 'urgent') { state.prio = ''; $('#fPrio').value = ''; } }
+    if (state.view === 'board' && go !== 'open' && go !== 'all') setView('list'); else render();
   };
 
   // cards (list + board share the same handler)
   const onCard = e => {
     const card = e.target.closest('.card'); if (!card) return;
     const t = tasks.find(x => x.id === card.dataset.id); if (!t) return;
+    if (pick.on) { e.stopPropagation(); return togglePick(t.id, e.shiftKey); }
     const act = e.target.closest('[data-act]');
     if (act) {
       e.stopPropagation();
@@ -942,6 +1058,17 @@ function bind() {
     openModal(t.id);
   };
   $('#list').onclick = onCard; $('#board').onclick = onCard;
+
+  // select many
+  $('#btnSelect').onclick = () => setPickMode(!pick.on);
+  $('#pkAll').onchange = pickAll;
+  $('#pkDone').onclick = () => doneMany(pickedTasks());
+  $('#pkEdit').onclick = openBulkEdit;
+  $('#pkDelete').onclick = () => removeMany(pickedTasks());
+  $('#pkClose').onclick = () => setPickMode(false);
+  $('#bDueClear').onchange = e => { $('#bDue').disabled = e.target.checked; };
+  $('#bApply').onclick = applyBulkEdit;
+  $('#bulkModal').addEventListener('click', e => { if (e.target.id === 'bulkModal' || e.target.closest('[data-close]')) $('#bulkModal').hidden = true; });
 
   // board drag & drop
   let dragId = null;
@@ -1045,7 +1172,8 @@ function bind() {
 
 /* ---------------- start ---------------- */
 (async function start() {
-  try {
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r)); // all scripts loaded first
+  if (!GSheet.viewer) try {
     await DB.open();
     tasks = (await DB.all()) || [];
     journal = (await DB.all('journal')) || [];
@@ -1058,6 +1186,8 @@ function bind() {
   bind();
   const v = localStorage.getItem('view'); if (['board', 'notepad', 'excel'].includes(v)) setView(v); else if (v === 'grid') setView('excel');
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
+  if (GSheet.viewer) { await GSheet.startViewer(); return; }   // manager link: view-only, data comes from the Google Sheet
+  GSheet.bindOwner();
   render();
   checkBackup();
   Sync.init();

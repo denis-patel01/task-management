@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -33,6 +33,10 @@
     <button data-page="reports"><i data-ic="chart"></i><span>Reports</span></button>
   </nav>
   <div class="top-actions">
+    <div class="sheet-split" title="Google Sheet copy">
+      <button class="hdr-btn" id="btnSheet"><i data-ic="table"></i><span>Sync to Sheet</span></button>
+      <button class="hdr-btn icon" id="btnSheetMore" title="Google Sheet settings &amp; manager link"><i data-ic="gear"></i></button>
+    </div>
     <button class="hdr-btn" id="btnSync" title="Sync tasks across all your devices"><i data-ic="cloud"></i><span>Sync off</span></button>
     <button class="hdr-btn icon" id="btnExport" title="Download a backup file of all tasks, journal + screenshots"><i data-ic="download"></i></button>
     <button class="hdr-btn icon hide-sm" id="btnImport" title="Restore from a backup file"><i data-ic="upload"></i></button>
@@ -42,6 +46,7 @@
   </div>
 </header>
 
+<div id="viewerBar" class="viewer-bar" hidden></div>
 <div id="backupWarn" class="banner" hidden></div>
 
 <main>
@@ -78,16 +83,8 @@
     <datalist id="devList"></datalist>
 
     <section class="toolbar">
-      <div class="seg scroll-x" id="statusTabs">
-        <button data-s="open" class="sel">Open</button>
-        <button data-s="today" class="s-plan"><span class="dot"></span>My Day</button>
-        <button data-s="pending" class="s-pending"><span class="dot"></span>Pending</button>
-        <button data-s="progress" class="s-progress"><span class="dot"></span>In Progress</button>
-        <button data-s="done" class="s-done"><span class="dot"></span>Completed</button>
-        <button data-s="all">All</button>
-      </div>
       <div class="tool-right">
-        <div class="search"><i data-ic="search"></i><input id="fSearch" type="search" placeholder="Search tasks, steps, people, modules…"><kbd class="hide-sm">/</kbd></div>
+        <div class="search"><i data-ic="search"></i><input id="fSearch" type="search" name="task-search" placeholder="Search tasks, steps, people, modules…" autocomplete="off" data-lpignore="true" data-1p-ignore><kbd class="hide-sm">/</kbd></div>
         <select id="fModule" class="select" title="Filter by module"><option value="">All modules</option></select>
         <select id="fPerson" class="select" title="Filter by developer"><option value="">Everyone</option></select>
         <select id="fPrio" class="select" title="Filter by priority">
@@ -103,6 +100,7 @@
           <option value="new">Newest first</option>
           <option value="due">Due date</option>
         </select>
+        <button class="soft-btn select-btn" id="btnSelect" title="Select several tasks to delete or edit together"><i data-ic="checkSquare"></i><span>Select</span></button>
         <div class="seg view-toggle">
           <button data-v="list" class="sel" title="List view"><i data-ic="list"></i><span class="hide-sm">List</span></button>
           <button data-v="board" title="Board view (drag cards between columns)"><i data-ic="board"></i><span class="hide-sm">Board</span></button>
@@ -118,6 +116,15 @@
       <div class="col" data-s="progress"><h3 class="s-progress"><span class="dot"></span>In Progress <span class="count"></span></h3><div class="col-body"></div></div>
       <div class="col" data-s="done"><h3 class="s-done"><span class="dot"></span>Completed <span class="count"></span></h3><div class="col-body"></div></div>
     </section>
+    <div class="pick-bar" id="pickBar" hidden>
+      <label class="pk-all"><input type="checkbox" id="pkAll"><span id="pkAllLbl">Select all</span></label>
+      <span class="pk-count" id="pkCount"></span>
+      <span class="spacer"></span>
+      <button class="soft-btn small" id="pkDone" data-need title="Mark the selected tasks completed"><i data-ic="checkCircle"></i><span>Done</span></button>
+      <button class="soft-btn small" id="pkEdit" data-need title="Change status, priority, module… for all selected"><i data-ic="edit"></i><span>Edit</span></button>
+      <button class="soft-btn small danger" id="pkDelete" data-need title="Delete the selected tasks (Delete key)"><i data-ic="trash"></i><span>Delete</span></button>
+      <button class="icon-btn pk-close" id="pkClose" title="Stop selecting (Esc)"><i data-ic="x"></i></button>
+    </div>
     <section id="notepad" class="notepad" hidden></section>
     <section id="excel" class="excel" hidden></section>
   </div>
@@ -238,7 +245,10 @@
       <tr><td>1. 2. 3. / •</td><td>Paste a numbered or bulleted list → one task (or step) per line</td></tr>
       <tr><td><kbd>Alt</kbd> <kbd>1–4</kbd></td><td>Priority: Urgent / High / Medium / Low</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
-      <tr><td><kbd>Esc</kbd></td><td>Close window</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close window / stop selecting</td></tr>
+      <tr><td><kbd>Shift</kbd> + click</td><td>In Select mode: pick every task between two clicks</td></tr>
+      <tr><td><kbd>Ctrl</kbd> <kbd>A</kbd></td><td>In Select mode: select all shown tasks</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>In Select mode: delete the selected tasks</td></tr>
     </table>
     <p class="muted"><b>Steps:</b> open a task to split it into steps, each with its own developer. <b>My Day:</b> tasks you planned for today. <b>Journal:</b> write what you learned and plan tomorrow. <b>Reports:</b> what was done by day, module and developer.</p>
     <p class="muted" style="margin-bottom:6px">Designed &amp; built by <b>Denis Patel</b>.</p>
@@ -247,6 +257,31 @@
 </div>
 
 <!-- SYNC SETTINGS -->
+<div class="modal" id="bulkModal" hidden>
+  <div class="modal-box small-box">
+    <div class="sheet-handle"></div>
+    <div class="modal-head"><b id="bTitle">Edit tasks</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
+    <p class="muted">Change only what you pick. Anything left on “Keep as is” or empty stays the same on every task.</p>
+    <div class="m-grid b-grid">
+      <label>Status
+        <select id="bStatus"><option value="">Keep as is</option><option value="pending">Pending</option><option value="progress">In Progress</option><option value="done">Completed</option></select>
+      </label>
+      <label>Priority
+        <select id="bPrio"><option value="">Keep as is</option><option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+      </label>
+      <label>Module / project <input id="bModule" list="moduleList" placeholder="Keep as is"></label>
+      <label>Asked by <input id="bWho" list="whoList" placeholder="Keep as is"></label>
+      <label>Assigned to <input id="bAssignee" list="devList" placeholder="Keep as is"></label>
+      <label>Plan to work on
+        <select id="bPlan"><option value="">Keep as is</option><option value="today">Today (My Day)</option><option value="tomorrow">Tomorrow</option><option value="clear">Not planned</option></select>
+      </label>
+      <label>Due date <input id="bDue" type="date"></label>
+      <label class="b-check"><input type="checkbox" id="bDueClear"><span>Remove due date</span></label>
+    </div>
+    <div class="sync-btns"><button class="primary" id="bApply"><i data-ic="check"></i>Apply to selected</button><button class="soft-btn" data-close>Cancel</button></div>
+  </div>
+</div>
+
 <div class="modal" id="syncModal" hidden>
   <div class="modal-box small-box">
     <div class="sheet-handle"></div>
@@ -259,21 +294,54 @@
       <li>Permissions → <b>Contents: Read and write</b></li>
       <li>Click <b>Generate token</b>, copy it, paste it below</li>
     </ol>
-    <label class="field">Data repository <input id="syncRepo" value="denis-patel01/task-desk-data"></label>
-    <label class="field">Token <input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off"></label>
+    <label class="field">Data repository <input id="syncRepo" value="denis-patel01/task-desk-data" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore></label>
+    <label class="field">Token <input id="syncToken" type="text" class="secret" placeholder="github_pat_…" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore></label>
     <div class="sync-btns">
       <button class="primary" id="syncConnect">Connect &amp; sync now</button>
       <button class="soft-btn" id="syncNow" hidden>Sync now</button>
       <button class="soft-btn danger" id="syncOff" hidden>Disconnect</button>
     </div>
     <div id="syncInfo" class="muted" style="margin-top:10px"></div>
+    <button class="soft-btn small sheet-jump" id="syncToSheet"><i data-ic="table"></i>Google Sheet &amp; manager link settings</button>
+  </div>
+</div>
+
+<!-- GOOGLE SHEET -->
+<div class="modal" id="sheetModal" hidden>
+  <div class="modal-box small-box">
+    <div class="sheet-handle"></div>
+    <div class="modal-head"><b>Sync to Google Sheet</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
+    <p class="muted">One click sends all your tasks to a Google Sheet (one row per task, plus a Journal sheet). Your manager opens a link and sees everything <b>view-only</b> — lists, board, calendar and reports. Screenshots are not sent.</p>
+    <ol class="steps">
+      <li>Create a new Google Sheet: <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a></li>
+      <li>In the sheet: <b>Extensions → Apps Script</b>. Delete what is there and paste this script:
+        <button class="soft-btn small" id="sheetCopyScript"><i data-ic="copy"></i>Copy script</button> <a href="google-sheet-script.js" target="_blank" rel="noopener">view</a> · then click 💾 Save</li>
+      <li><b>Deploy → New deployment</b> → ⚙ type <b>Web app</b> · Execute as: <b>Me</b> · Who has access: <b>Anyone</b> → <b>Deploy</b> → Authorize → Allow
+        <div class="muted small-note">If Google says “hasn’t verified this app”: Advanced → Go to … — it is your own script.</div></li>
+      <li>Copy the <b>Web app URL</b> and paste it below</li>
+    </ol>
+    <label class="field">Web app URL <input id="sheetUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+    <label class="check-row"><input type="checkbox" id="sheetAuto"> Also send automatically a few seconds after every change</label>
+    <div class="sync-btns">
+      <button class="primary" id="sheetConnect">Connect &amp; send now</button>
+      <button class="soft-btn" id="sheetPush" hidden><i data-ic="table"></i>Sync to Sheet now</button>
+      <button class="soft-btn" id="sheetOpen" hidden>Open Google Sheet</button>
+      <button class="soft-btn danger" id="sheetOff" hidden>Disconnect</button>
+    </div>
+    <div id="sheetLinkBox" class="link-box" hidden>
+      <div class="m-title"><i data-ic="users"></i>Manager link <span class="muted">· view-only</span></div>
+      <div class="link-row"><input id="sheetLink" readonly><button class="primary small" id="sheetCopyLink"><i data-ic="copy"></i>Copy</button></div>
+      <div class="muted small-note">Anyone with this link can <b>see</b> your tasks (not change them). Send it only to your manager. To cut off old links, run <code>resetKey()</code> in Apps Script and sync again.</div>
+    </div>
+    <div id="sheetInfo" class="muted" style="margin-top:10px"></div>
   </div>
 </div>
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="sheets.js?v=8"></script>
-<script src="app.js?v=8"></script>
-<script src="views.js?v=8"></script>
+<script src="sheets.js?v=14"></script>
+<script src="gsheet.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<script src="views.js?v=14"></script>
 </body>
 </html>

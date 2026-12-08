@@ -47,11 +47,12 @@ const evFilter = (ev, person, module) => ev.filter(e => (!person || e.who === pe
 /* ---------------- journal store ---------------- */
 const jGet = d => journal.find(e => e.id === d);
 function jSave(d, field, val) {
+  if (window.VIEW_ONLY) return GSheet.blocked();
   let e = jGet(d);
   if (!e) { if (!val) return; e = { id: d, date: d, learned: '', plan: '', notes: '', createdAt: now() }; journal.push(e); }
   if (e[field] === val) return;
   e[field] = val; e.updatedAt = now();
-  DB.put(e, 'journal'); Sync.schedule();
+  DB.put(e, 'journal'); Sync.schedule(); GSheet.changed();
 }
 function quickCreate(text, extra = {}) {
   const t = { id: uid(), no: nextNo(), text, who: '', prio: 'medium', status: 'pending', module: '', assignee: '', steps: [], due: '', plan: '',
