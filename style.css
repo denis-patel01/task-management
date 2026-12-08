@@ -1064,3 +1064,8 @@ body.viewer #btnSelect, body.viewer .pick-bar { display: none !important; }
   .stats .kpi-lbl .sep { display: none; }
   .stats .kpi::after { display: none; }
 }
+
+/* ============ search bar: full width, just under the header, above the cards ============ */
+.search.search-top { max-width: none; width: 100%; height: 48px; margin: 0 0 16px; padding: 0 16px; border-radius: 16px; box-shadow: var(--shadow-sm); }
+.search.search-top input { font-size: 15px; }
+@media (max-width: 760px) { .search.search-top { height: 44px; margin-bottom: 12px; border-radius: 14px; } }

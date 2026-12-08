@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -52,6 +52,7 @@
 <main>
   <!-- ======================= TASKS PAGE ======================= -->
   <div id="pageTasks" class="page">
+    <div class="search search-top"><i data-ic="search"></i><input id="fSearch" type="search" name="task-search" placeholder="Search tasks, steps, people, modules…" autocomplete="off" data-lpignore="true" data-1p-ignore><kbd class="hide-sm">/</kbd></div>
     <section class="stats" id="stats"></section>
 
     <section class="quick" id="quick">
@@ -84,7 +85,6 @@
 
     <section class="toolbar">
       <div class="tool-right">
-        <div class="search"><i data-ic="search"></i><input id="fSearch" type="search" name="task-search" placeholder="Search tasks, steps, people, modules…" autocomplete="off" data-lpignore="true" data-1p-ignore><kbd class="hide-sm">/</kbd></div>
         <select id="fModule" class="select" title="Filter by module"><option value="">All modules</option></select>
         <select id="fPerson" class="select" title="Filter by developer"><option value="">Everyone</option></select>
         <select id="fPrio" class="select" title="Filter by priority">
@@ -339,9 +339,9 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="sheets.js?v=14"></script>
-<script src="gsheet.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="views.js?v=14"></script>
+<script src="sheets.js?v=15"></script>
+<script src="gsheet.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="views.js?v=15"></script>
 </body>
 </html>
