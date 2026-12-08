@@ -34,7 +34,7 @@ const DB = (() => {
 
 let tasks = [];
 const state = { status: 'open', prio: '', sort: 'prio', q: '', view: 'list' };
-let draft = { prio: 'medium', images: [] };
+let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
 
 const now = () => Date.now();
@@ -115,6 +115,7 @@ function renderDraftThumbs() {
 function setDraftPrio(p) {
   draft.prio = p;
   $$('#qPrio button').forEach(b => b.classList.toggle('sel', b.dataset.p === p));
+  if (draft.bulk) renderBulk();
 }
 async function addDraftImages(files) {
   const imgs = await filesToImages(files);
@@ -124,26 +125,79 @@ async function addDraftImages(files) {
   $('#qText').focus();
   toast(`📷 ${imgs.length} screenshot${imgs.length > 1 ? 's' : ''} attached`);
 }
-function addTask() {
-  const text = $('#qText').value.trim();
-  if (!text && !draft.images.length) { $('#qText').focus(); toast('Type something or paste a screenshot first'); return; }
+/* bulk paste: a numbered / bulleted list becomes one task per item */
+const BULLET = /^\s*(?:\(?\d{1,3}\s*[.):\-]|[-*•▪●◦]|\[\s?\])\s*/;
+function parseBulk(text) {
+  const items = [], pre = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (BULLET.test(raw)) items.push(raw.replace(BULLET, '').trim());
+    else if (items.length) items[items.length - 1] += '\n' + line; // wrapped line → same task
+    else pre.push(line);
+  }
+  if (items.length < 2) return null;
+  const head = pre.join(' ');
+  if (head && !/:$/.test(head)) items.unshift(head); // "Tasks:" style heading is dropped, real text kept
+  return items.filter(Boolean);
+}
+const PRIO_ORDER = ['urgent', 'high', 'medium', 'low'];
+function renderBulk() {
+  const el = $('#qBulk');
+  const parsed = parseBulk($('#qText').value);
+  draft.bulk = parsed && !draft.single ? parsed : null;
+  const n = draft.bulk?.length || 0;
+  $('#qAdd').innerHTML = ic('plus') + (n ? `Add ${n} tasks` : 'Add task') + '<kbd class="kbd-light hide-sm">Ctrl ↵</kbd>';
+  if (!parsed) { el.hidden = true; draft.single = false; draft.over = {}; return; }
+  el.hidden = false;
+  if (draft.single) {
+    el.innerHTML = `<div class="bulk-head">${ic('list')}<b>Saving as one task</b><span class="spacer"></span><button class="soft-btn small" data-bulk="split">Split into ${parsed.length} tasks</button></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="bulk-head">${ic('list')}<b>${n} tasks detected</b><span class="muted hide-sm">· click a priority to change it</span><span class="spacer"></span><button class="soft-btn small" data-bulk="one">Keep as one task</button></div>
+    ${draft.images.length ? `<div class="muted" style="margin-top:4px">Screenshot(s) will be attached to task 1</div>` : ''}
+    <ol class="bulk-list">${parsed.map((t, i) => {
+      const p = draft.over[i] || draft.prio;
+      return `<li><button class="chip prio p-${p}" data-bi="${i}" title="Click to change priority"><span class="dot"></span>${PRIO_LABEL[p]}</button><span class="bulk-text">${esc(t)}</span></li>`;
+    }).join('')}</ol>`;
+}
+function resetDraft() {
+  $('#qText').value = ''; $('#qWho').value = ''; $('#qDue').value = '';
+  $('#qText').style.height = '';
+  draft = { prio: 'medium', images: [], single: false, over: {} };
+  setDraftPrio('medium'); renderDraftThumbs(); renderBulk();
+}
+function newTask(text, prio, images, i = 0) {
   const t = {
-    id: uid(), no: nextNo(),
-    text: text || '(screenshot only — see image)',
-    who: $('#qWho').value.trim(),
-    prio: draft.prio, status: 'pending',
-    due: $('#qDue').value || '',
-    images: draft.images, notes: [], log: [],
-    createdAt: now(),
+    id: uid(), no: nextNo(), text,
+    who: $('#qWho').value.trim(), prio, status: 'pending',
+    due: $('#qDue').value || '', images, notes: [], log: [],
+    createdAt: now() + i, // keeps list order
   };
   log(t, `Created · ${PRIO_LABEL[t.prio]} priority` + (t.who ? ` · asked by ${t.who}` : ''));
   tasks.push(t); save(t);
-  $('#qText').value = ''; $('#qWho').value = ''; $('#qDue').value = '';
-  draft = { prio: 'medium', images: [] };
-  setDraftPrio('medium'); renderDraftThumbs();
+  return t;
+}
+function addTask() {
+  const text = $('#qText').value.trim();
+  if (!text && !draft.images.length) { $('#qText').focus(); toast('Type something or paste a screenshot first'); return; }
+  let msg, made;
+  if (draft.bulk) {
+    made = draft.bulk.map((item, i) => newTask(item, draft.over[i] || draft.prio, i === 0 ? draft.images : [], i));
+    msg = `✅ ${made.length} tasks added (#${made[0].no}–#${made[made.length - 1].no})`;
+  } else {
+    made = [newTask(text || '(screenshot only — see image)', draft.prio, draft.images)];
+    msg = `✅ Task #${made[0].no} added`;
+  }
+  resetDraft();
   if (state.status === 'done') setStatusTab('open');
   render();
-  toast(`✅ Task #${t.no} added`);
+  toast(msg, 'Undo', () => {
+    const ids = new Set(made.map(t => t.id));
+    tasks = tasks.filter(t => !ids.has(t.id));
+    made.forEach(t => { DB.del(t.id); Sync.markDeleted(t.id); });
+    render();
+  });
   $('#qText').focus();
 }
 
@@ -653,7 +707,17 @@ function bind() {
   const q = $('#qText');
   q.addEventListener('focus', () => $('#quick').classList.add('focus'));
   q.addEventListener('blur', () => $('#quick').classList.remove('focus'));
-  q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 300) + 'px'; });
+  q.addEventListener('input', () => { renderBulk(); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, draft.bulk ? 96 : 220) + 'px'; });
+  $('#qBulk').onclick = e => {
+    const b = e.target.closest('[data-bulk]');
+    if (b) { draft.single = b.dataset.bulk === 'one'; renderBulk(); return; }
+    const c = e.target.closest('[data-bi]');
+    if (c) {
+      const i = +c.dataset.bi, cur = draft.over[i] || draft.prio;
+      draft.over[i] = PRIO_ORDER[(PRIO_ORDER.indexOf(cur) + 1) % 4];
+      renderBulk();
+    }
+  };
   $('#qPrio').onclick = e => { const b = e.target.closest('button'); if (b) setDraftPrio(b.dataset.p); };
   $('#qAdd').onclick = addTask;
   $('#qAttach').onclick = () => $('#qFile').click();

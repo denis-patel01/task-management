@@ -232,6 +232,16 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 }
 .thumbs.big .thumb { width: 150px; height: 104px; }
 
+.bulk { margin: 8px 0 0 48px; padding: 10px 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); background: color-mix(in srgb, var(--brand) 5%, var(--surface-2)); animation: cardIn .25s; }
+.bulk-head { display: flex; align-items: center; gap: 8px; color: var(--brand); flex-wrap: wrap; }
+.bulk-head b { color: var(--text); }
+.bulk-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow-y: auto; counter-reset: b; }
+.bulk-list li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 2px; border-top: 1px dashed var(--border-2); counter-increment: b; }
+.bulk-list li::before { content: counter(b); min-width: 18px; text-align: right; color: var(--muted); font-weight: 800; font-size: 12px; padding-top: 3px; }
+.bulk-list .chip { border: 0; cursor: pointer; flex-shrink: 0; min-width: 78px; justify-content: center; transition: transform .12s; }
+.bulk-list .chip:active { transform: scale(.94); }
+.bulk-text { white-space: pre-wrap; word-break: break-word; font-size: 13.5px; font-weight: 600; padding-top: 2px; }
+
 /* ============ toolbar ============ */
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 26px 0 14px; }
 .tool-right { display: flex; gap: 8px; align-items: center; flex: 1; justify-content: flex-end; flex-wrap: wrap; }
@@ -446,7 +456,7 @@ kbd {
 
   .quick { padding: 12px; border-radius: 20px; }
   .quick-plus { display: none; }
-  .quick .thumbs { margin-left: 0; }
+  .quick .thumbs, .bulk { margin-left: 0; }
   .quick-row { gap: 8px; }
   .who-input { flex: 1 1 100%; }
   .who-input input { width: 100%; }
