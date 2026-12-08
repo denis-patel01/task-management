@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Task Desk</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✅</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">✅ My Task Desk</div>
+  <div class="stats" id="stats"></div>
+  <div class="top-actions">
+    <button class="ghost" id="btnExport" title="Download a backup file of all tasks + screenshots">⬇ Backup</button>
+    <button class="ghost" id="btnImport" title="Restore tasks from a backup file">⬆ Restore</button>
+    <input type="file" id="importFile" accept=".json" hidden>
+    <button class="ghost" id="btnHelp" title="Keyboard shortcuts">?</button>
+  </div>
+</header>
+
+<div id="backupWarn" class="banner" hidden></div>
+
+<main>
+  <!-- QUICK ADD -->
+  <section class="quick" id="quick">
+    <textarea id="qText" rows="2" placeholder="What needs to be done?  Paste text or screenshots here (Ctrl+V) · Drag & drop images · Ctrl+Enter to save"></textarea>
+    <div class="thumbs" id="qThumbs"></div>
+    <div class="quick-row">
+      <input id="qWho" list="whoList" placeholder="👤 Who asked? (optional)" autocomplete="off">
+      <datalist id="whoList"></datalist>
+      <div class="prio-pick" id="qPrio">
+        <button data-p="urgent" class="p-urgent" title="Alt+1">🔴 Urgent</button>
+        <button data-p="high" class="p-high" title="Alt+2">🟠 High</button>
+        <button data-p="medium" class="p-medium sel" title="Alt+3">🔵 Medium</button>
+        <button data-p="low" class="p-low" title="Alt+4">⚪ Low</button>
+      </div>
+      <label class="due">Due <input type="date" id="qDue"></label>
+      <button class="ghost" id="qAttach" title="Attach image files">📎 Image</button>
+      <input type="file" id="qFile" accept="image/*" multiple hidden>
+      <button class="primary" id="qAdd">＋ Add task</button>
+    </div>
+  </section>
+
+  <!-- TOOLBAR -->
+  <section class="toolbar">
+    <div class="tabs" id="statusTabs">
+      <button data-s="open" class="sel">Open</button>
+      <button data-s="pending" class="s-pending">Pending</button>
+      <button data-s="progress" class="s-progress">In Progress</button>
+      <button data-s="done" class="s-done">Completed</button>
+      <button data-s="all">All</button>
+    </div>
+    <select id="fPrio" title="Filter by priority">
+      <option value="">All priorities</option>
+      <option value="urgent">Urgent</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
+    <select id="fSort" title="Sort">
+      <option value="prio">Sort: Priority first</option>
+      <option value="old">Sort: Oldest first</option>
+      <option value="new">Sort: Newest first</option>
+      <option value="due">Sort: Due date</option>
+    </select>
+    <input id="fSearch" type="search" placeholder="🔍 Search text or person  ( / )">
+    <div class="tabs view-toggle">
+      <button data-v="list" class="sel" title="List view">☰ List</button>
+      <button data-v="board" title="Board view (drag cards between columns)">▦ Board</button>
+    </div>
+  </section>
+
+  <section id="list" class="list"></section>
+  <section id="board" class="board" hidden>
+    <div class="col" data-s="pending"><h3 class="s-pending">Pending <span></span></h3><div class="col-body"></div></div>
+    <div class="col" data-s="progress"><h3 class="s-progress">In Progress <span></span></h3><div class="col-body"></div></div>
+    <div class="col" data-s="done"><h3 class="s-done">Completed <span></span></h3><div class="col-body"></div></div>
+  </section>
+</main>
+
+<!-- DETAIL MODAL -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span id="mId" class="muted"></span>
+      <div class="spacer"></div>
+      <button class="ghost" id="mCopy" title="Copy task text">📋 Copy text</button>
+      <button class="ghost danger" id="mDelete">🗑 Delete</button>
+      <button class="ghost" id="mClose" title="Close (Esc)">✕</button>
+    </div>
+    <textarea id="mText" rows="5"></textarea>
+    <div class="m-grid">
+      <label>Status
+        <select id="mStatus">
+          <option value="pending">Pending</option>
+          <option value="progress">In Progress</option>
+          <option value="done">Completed</option>
+        </select>
+      </label>
+      <label>Priority
+        <select id="mPrio">
+          <option value="urgent">Urgent</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <label>Who asked <input id="mWho" list="whoList"></label>
+      <label>Due <input type="date" id="mDue"></label>
+    </div>
+    <div class="m-section">
+      <div class="m-title">Screenshots <span class="muted">(paste with Ctrl+V while this window is open)</span>
+        <button class="ghost small" id="mAttach">📎 Add</button>
+        <input type="file" id="mFile" accept="image/*" multiple hidden>
+      </div>
+      <div class="thumbs big" id="mThumbs"></div>
+    </div>
+    <div class="m-section">
+      <div class="m-title">Notes / updates</div>
+      <div class="note-add">
+        <input id="mNote" placeholder="Add a note (e.g. 'Called him, waiting for login details') · Enter">
+        <button class="ghost" id="mNoteAdd">Add</button>
+      </div>
+      <div id="mNotes"></div>
+    </div>
+    <div class="m-section">
+      <div class="m-title">History (auto-logged)</div>
+      <div id="mLog" class="log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- IMAGE VIEWER -->
+<div class="lightbox" id="lightbox" hidden>
+  <img id="lbImg" alt="">
+  <div class="lb-actions">
+    <button class="ghost" id="lbCopy">📋 Copy image</button>
+    <a class="ghost btnlike" id="lbDownload" download="screenshot.png">⬇ Download</a>
+    <button class="ghost" id="lbClose">✕ Close</button>
+  </div>
+</div>
+
+<!-- HELP -->
+<div class="modal" id="help" hidden>
+  <div class="modal-box small-box">
+    <div class="modal-head"><b>Shortcuts</b><div class="spacer"></div><button class="ghost" data-close>✕</button></div>
+    <table class="keys">
+      <tr><td><kbd>N</kbd></td><td>Jump to "new task" box</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Paste a screenshot anywhere on the page → it goes into the new task</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Save the new task</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1..4</kbd></td><td>Priority: Urgent / High / Medium / Low</td></tr>
+      <tr><td><kbd>/</kbd></td><td>Search</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close window</td></tr>
+    </table>
+    <p class="muted">Your tasks are saved inside this browser on this computer (nothing is uploaded). Use <b>⬇ Backup</b> now and then to keep a copy, and <b>⬆ Restore</b> to move them to another PC/browser.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

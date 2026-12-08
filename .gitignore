@@ -1,0 +1,3 @@
+.claude/
+*.json.bak
+task-desk-backup-*.json
