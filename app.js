@@ -13,27 +13,42 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const DB = (() => {
   let db;
   const open = () => new Promise((res, rej) => {
-    const r = indexedDB.open('task-desk', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('tasks', { keyPath: 'id' });
-    r.onsuccess = () => { db = r.result; res(); };
+    const r = indexedDB.open('task-desk', 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('tasks')) d.createObjectStore('tasks', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('journal')) d.createObjectStore('journal', { keyPath: 'id' });
+    };
+    r.onsuccess = () => {
+      db = r.result;
+      db.onversionchange = () => { db.close(); location.reload(); }; // a newer version opened in another tab
+      res();
+    };
     r.onerror = () => rej(r.error);
+    r.onblocked = () => {
+      const el = $('#backupWarn');
+      el.innerHTML = '⚠️ Task Desk was updated. Please <b>close other Task Desk tabs</b> (or refresh them) — this tab will load as soon as they are closed.';
+      el.hidden = false;
+    };
   });
-  const tx = (mode, fn) => new Promise((res, rej) => {
-    const t = db.transaction('tasks', mode);
-    const out = fn(t.objectStore('tasks'));
+  const tx = (store, mode, fn) => new Promise((res, rej) => {
+    const t = db.transaction(store, mode);
+    const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out && out.result);
     t.onerror = () => rej(t.error);
   });
   return {
     open,
-    all: () => tx('readonly', s => s.getAll()),
-    put: task => tx('readwrite', s => s.put(task)),
-    del: id => tx('readwrite', s => s.delete(id)),
+    all: (store = 'tasks') => tx(store, 'readonly', s => s.getAll()),
+    put: (item, store = 'tasks') => tx(store, 'readwrite', s => s.put(item)),
+    del: (id, store = 'tasks') => tx(store, 'readwrite', s => s.delete(id)),
   };
 })();
 
 let tasks = [];
-const state = { status: 'open', prio: '', sort: 'prio', q: '', view: 'list' };
+let journal = []; // one entry per day: { id: 'YYYY-MM-DD', learned, plan, notes }
+const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '' };
+const me = () => localStorage.getItem('me') || 'Me';
 let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
 
@@ -46,7 +61,7 @@ function save(task) {
   DB.put(task).catch(err => toast('Could not save: ' + err.message));
   Sync.schedule();
 }
-function log(task, text) { (task.log ||= []).push({ at: now(), text }); }
+function log(task, text, k) { (task.log ||= []).push(k ? { at: now(), text, k } : { at: now(), text }); }
 
 /* ---------------- helpers ---------------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,7 +77,15 @@ function ago(ts) {
   const d = Math.round(h / 24);
   return d + (d === 1 ? ' day ago' : ' days ago');
 }
-function todayStr() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+function dstr(d = new Date()) { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); }
+function todayStr() { return dstr(); }
+function addDays(str, n) { const d = new Date(str + 'T12:00:00'); d.setDate(d.getDate() + n); return dstr(d); }
+function dayStart(str) { return new Date(str + 'T00:00:00').getTime(); }
+function niceDate(str) { const t = todayStr(); if (str === t) return 'Today'; if (str === addDays(t, 1)) return 'Tomorrow'; if (str === addDays(t, -1)) return 'Yesterday';
+  return new Date(str + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
+const isMyDay = t => t.plan && t.plan <= todayStr() && (t.status !== 'done' || (t.completedAt || 0) >= dayStart(todayStr()));
+const stepsOf = t => t.steps || [];
+const peopleOf = t => [...new Set([t.assignee || me(), ...stepsOf(t).map(s => s.who || me())])];
 function isOverdue(t) { return t.due && t.status !== 'done' && t.due < todayStr(); }
 function isStale(t) { return t.status !== 'done' && now() - t.createdAt > STALE_DAYS * 864e5; }
 
@@ -162,7 +185,7 @@ function renderBulk() {
     }).join('')}</ol>`;
 }
 function resetDraft() {
-  $('#qText').value = ''; $('#qWho').value = ''; $('#qDue').value = '';
+  $('#qText').value = ''; $('#qWho').value = ''; $('#qDue').value = ''; $('#qModule').value = '';
   $('#qText').style.height = '';
   draft = { prio: 'medium', images: [], single: false, over: {} };
   setDraftPrio('medium'); renderDraftThumbs(); renderBulk();
@@ -171,10 +194,12 @@ function newTask(text, prio, images, i = 0) {
   const t = {
     id: uid(), no: nextNo(), text,
     who: $('#qWho').value.trim(), prio, status: 'pending',
-    due: $('#qDue').value || '', images, notes: [], log: [],
+    module: $('#qModule').value.trim(), assignee: '', steps: [],
+    due: $('#qDue').value || '', plan: state.status === 'today' ? todayStr() : '',
+    images, notes: [], log: [],
     createdAt: now() + i, // keeps list order
   };
-  log(t, `Created · ${PRIO_LABEL[t.prio]} priority` + (t.who ? ` · asked by ${t.who}` : ''));
+  log(t, `Created · ${PRIO_LABEL[t.prio]} priority` + (t.who ? ` · asked by ${t.who}` : '') + (t.module ? ` · ${t.module}` : ''), 'create');
   tasks.push(t); save(t);
   return t;
 }
@@ -209,8 +234,31 @@ function setStatus(t, s) {
   if (s === 'progress' && !t.startedAt) t.startedAt = now();
   if (s === 'done') t.completedAt = now();
   if (s !== 'done') delete t.completedAt;
-  log(t, `Status: ${STATUS_LABEL[prev]} → ${STATUS_LABEL[s]}`);
+  log(t, `Status: ${STATUS_LABEL[prev]} → ${STATUS_LABEL[s]}`, s === 'done' ? 'done' : s === 'progress' ? 'start' : 'reopen');
   save(t);
+}
+
+/* ---------------- steps (sub-tasks, each with its own developer) ---------------- */
+function addSteps(t, text, who) {
+  const items = (parseBulk(text) || [text.trim()]).filter(Boolean);
+  if (!items.length) return 0;
+  for (const it of items) (t.steps ||= []).push({ id: uid(), text: it, status: 'pending', who: who || '', createdAt: now() });
+  log(t, items.length === 1 ? `Step added: ${items[0]}` + (who ? ` (${who})` : '') : `${items.length} steps added` + (who ? ` for ${who}` : ''), 'step-add');
+  save(t);
+  return items.length;
+}
+function setStepStatus(t, st, s) {
+  if (st.status === s) return;
+  st.status = s;
+  if (s === 'progress' && !st.startedAt) st.startedAt = now();
+  if (s === 'done') st.doneAt = now(); else delete st.doneAt;
+  const by = st.who || me();
+  log(t, `Step ${s === 'done' ? 'done' : s === 'progress' ? 'started' : 'reopened'}: ${st.text} · ${by}`, s === 'done' ? 'step-done' : s === 'progress' ? 'step-start' : 'step');
+  if (s !== 'pending' && t.status === 'pending') setStatus(t, 'progress');
+  save(t);
+  const steps = stepsOf(t);
+  if (s === 'done' && t.status !== 'done' && steps.every(x => x.status === 'done'))
+    toast(`All ${steps.length} steps of #${t.no} are done`, 'Complete task', () => { setStatus(t, 'done'); render(); });
 }
 function removeTask(t) {
   tasks = tasks.filter(x => x.id !== t.id);
@@ -245,12 +293,15 @@ async function copyImage(src) {
 function filtered() {
   const q = state.q.toLowerCase();
   let list = tasks.filter(t => {
-    if (state.view === 'list') {
+    if (state.view !== 'board') {
       if (state.status === 'open' && t.status === 'done') return false;
-      if (!['open', 'all'].includes(state.status) && t.status !== state.status) return false;
+      if (state.status === 'today' && !isMyDay(t)) return false;
+      if (!['open', 'all', 'today'].includes(state.status) && t.status !== state.status) return false;
     }
     if (state.prio && t.prio !== state.prio) return false;
-    if (q && !(`#${t.no} ${t.text} ${t.who} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
+    if (state.module && (t.module || '') !== state.module) return false;
+    if (state.person && !peopleOf(t).includes(state.person)) return false;
+    if (q && !(`#${t.no} ${t.text} ${t.who} ${t.module || ''} ${t.assignee || ''} ${stepsOf(t).map(x => x.text + ' ' + (x.who || '')).join(' ')} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
     return true;
   });
   const by = {
@@ -295,6 +346,19 @@ const ICONS = {
   circle: '<circle cx="12" cy="12" r="9"/>',
   loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
   checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  listChecks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  sparkle: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+  trend: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   party: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98-.7.1-1.22.72-1.22 1.43V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/>',
 };
@@ -316,6 +380,14 @@ function cardHTML(t) {
     isStale(t) ? `<span class="chip warn" title="Open for more than ${STALE_DAYS} days">${ic('alert')}Waiting ${days}d</span>` : '',
     t.notes?.length ? `<span class="chip ghost">${ic('msg')}${t.notes.length}</span>` : '',
   ].join('');
+  const module = t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : '';
+  const plan = t.plan && t.status !== 'done' ? `<span class="chip plan ${t.plan <= todayStr() ? 'now' : ''}" title="Planned to work on ${esc(t.plan)}">${ic('target')}${t.plan < todayStr() ? 'Carried over' : niceDate(t.plan)}</span>` : '';
+  const steps = stepsOf(t), sDone = steps.filter(x => x.status === 'done').length;
+  const progress = steps.length ? `<div class="card-steps" title="${sDone} of ${steps.length} steps done">
+      <div class="progress"><span style="width:${Math.round(sDone / steps.length * 100)}%"></span></div>
+      <span class="muted">${ic('listChecks')}${sDone}/${steps.length} steps</span></div>` : '';
+  const devs = peopleOf(t);
+  const devStack = (steps.length || t.assignee) ? `<span class="devs" title="Working on it: ${esc(devs.join(', '))}">${devs.slice(0, 4).map(avatar).join('')}${devs.length > 4 ? `<span class="avatar more">+${devs.length - 4}</span>` : ''}</span>` : '';
   const thumbs = (t.images || []).slice(0, 4).map((src, i) => `<div class="thumb" data-img="${i}"><img src="${src}" alt="" loading="lazy"></div>`).join('')
     + ((t.images || []).length > 4 ? `<span class="muted">+${t.images.length - 4} more</span>` : '');
   const btn = (act, cls, icon, label, title = '') => `<button class="act ${cls}" data-act="${act}" title="${title || label}">${ic(icon)}<span>${label}</span></button>`;
@@ -330,14 +402,16 @@ function cardHTML(t) {
       <span class="no">#${t.no}</span>
       <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>
       <span class="chip stat s-${t.status}">${ic(STATUS_ICON[t.status])}${STATUS_LABEL[t.status]}</span>
-      ${chips}
+      ${module}${plan}${chips}
       <span class="spacer"></span>
       <span class="time" title="Created ${fmt(t.createdAt)}">${ic('clock')}${when}</span>
     </div>
     <div class="text">${esc(t.text)}</div>
+    ${progress}
     ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}
     <div class="card-foot">
-      ${t.who ? `<span class="who">${avatar(t.who)}${esc(t.who)}</span>` : ''}
+      ${t.who ? `<span class="who" title="Asked by">${avatar(t.who)}${esc(t.who)}</span>` : ''}
+      ${devStack}
       <div class="acts">${acts}<button class="act only" data-act="copy" title="Copy text">${ic('copy')}</button></div>
     </div>
   </article>`;
@@ -360,14 +434,25 @@ function renderStats() {
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
-  const names = [...new Set(tasks.map(t => t.who).filter(Boolean))].sort();
-  $('#whoList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  const uniq = a => [...new Set(a.filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const opts = a => a.map(n => `<option value="${esc(n)}">`).join('');
+  const names = uniq(tasks.map(t => t.who));
+  const modules = uniq(tasks.map(t => t.module));
+  const devs = uniq([me(), ...tasks.flatMap(peopleOf)]);
+  $('#whoList').innerHTML = opts(names);
+  $('#moduleList').innerHTML = opts(modules);
+  $('#devList').innerHTML = opts(devs);
+  const fill = (sel, all, list, cur) => { $(sel).innerHTML = `<option value="">${all}</option>` + list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
+  fill('#fModule', 'All modules', modules, state.module);
+  fill('#fPerson', 'Everyone', devs, state.person);
 }
 
 function render() {
   renderStats();
+  if (state.page !== 'tasks') { if (typeof renderPage === 'function') renderPage(); if (openId) renderModal(); return; }
   const list = filtered();
-  if (state.view === 'list') {
+  if (state.view === 'grid') { if (typeof renderGrid === 'function') renderGrid(list); }
+  else if (state.view === 'list') {
     $('#list').innerHTML = list.length ? list.map(cardHTML).join('')
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
         ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
@@ -392,7 +477,27 @@ function renderModal(full) {
   if (full) {
     $('#mText').value = t.text; $('#mStatus').value = t.status; $('#mPrio').value = t.prio;
     $('#mWho').value = t.who || ''; $('#mDue').value = t.due || '';
+    $('#mModule').value = t.module || ''; $('#mAssignee').value = t.assignee || ''; $('#mPlan').value = t.plan || '';
+    $('#mAssignee').placeholder = me();
   }
+  const steps = stepsOf(t), sDone = steps.filter(x => x.status === 'done').length;
+  $('#mStepCount').textContent = steps.length ? `· ${sDone} of ${steps.length} done` : '· split big work into smaller steps';
+  $('#mProgress').hidden = !steps.length;
+  $('#mProgress span').style.width = (steps.length ? Math.round(sDone / steps.length * 100) : 0) + '%';
+  $('#mStepWho').placeholder = `Developer (blank = ${me()})`;
+  const focusIdx = document.activeElement?.closest?.('.step')?.dataset.si;
+  if (focusIdx === undefined) $('#mSteps').innerHTML = steps.map((st, i) => `
+    <div class="step s-${st.status}" data-si="${i}">
+      <button class="step-check" data-step="cycle" title="Click: Pending → In progress → Done">${ic(STATUS_ICON[st.status])}</button>
+      <div class="step-body">
+        <input class="step-text" value="${esc(st.text)}" aria-label="Step text">
+        <div class="step-meta">
+          <span class="step-dev">${avatar(st.who || me())}<input class="step-who-in" list="devList" value="${esc(st.who || '')}" placeholder="${esc(me())}" aria-label="Developer"></span>
+          <span class="muted">${st.status === 'done' && st.doneAt ? 'Done ' + ago(st.doneAt) : st.status === 'progress' && st.startedAt ? 'Started ' + ago(st.startedAt) : 'Added ' + ago(st.createdAt)}</span>
+        </div>
+      </div>
+      <button class="icon-btn sm" data-step="del" title="Remove step">${ic('x')}</button>
+    </div>`).join('');
   $('#mThumbs').innerHTML = (t.images || []).map((src, i) =>
     `<div class="thumb" data-img="${i}"><img src="${src}" alt=""><button class="x" data-rm="${i}" title="Remove">✕</button></div>`).join('')
     || '<span class="muted">No screenshots</span>';
@@ -416,7 +521,7 @@ function showImage(src) {
 
 /* ---------------- backup ---------------- */
 function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'task-desk', exportedAt: now(), tasks })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'task-desk', exportedAt: now(), tasks, journal })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `task-desk-backup-${todayStr()}.json`;
@@ -439,6 +544,13 @@ async function importData(file) {
       if (i < 0) { tasks.push(t); added++; }
       else if ((t.updatedAt || 0) > (tasks[i].updatedAt || 0)) { tasks[i] = t; updated++; } else continue;
       await DB.put(t);
+    }
+    for (const e of Array.isArray(data.journal) ? data.journal : []) {
+      if (!e.id) continue;
+      delete e._sha; delete e._syncedAt;
+      const i = journal.findIndex(x => x.id === e.id);
+      if (i < 0) journal.push(e); else if ((e.updatedAt || 0) > (journal[i].updatedAt || 0)) journal[i] = e; else continue;
+      await DB.put(e, 'journal');
     }
     render(); Sync.schedule();
     toast(`⬆ Restored: ${added} new, ${updated} updated`);
@@ -495,15 +607,20 @@ const Sync = (() => {
     return p;
   }
 
+  const COLS = {
+    tasks: { get: () => tasks, set: v => { tasks = v; }, label: t => `#${t.no} [${STATUS_LABEL[t.status]}] ${String(t.text).slice(0, 60)}` },
+    journal: { get: () => journal, set: v => { journal = v; }, label: e => `journal ${e.id}` },
+  };
+
   async function remoteState() {
-    const res = { tasks: new Map(), images: new Set() };
+    const res = { tasks: new Map(), journal: new Map(), images: new Set() };
     let tree;
     try { tree = await (await gh(`/repos/${cfg.repo}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`)).json(); }
     catch (e) { if (e.status === 409 || e.status === 404) return res; throw e; } // empty repo
     for (const it of tree.tree || []) {
       if (it.type !== 'blob') continue;
-      const m = it.path.match(/^tasks\/(.+)\.json$/);
-      if (m) res.tasks.set(m[1], it.sha);
+      const m = it.path.match(/^(tasks|journal)\/(.+)\.json$/);
+      if (m) res[m[1]].set(m[2], it.sha);
       else if (it.path.startsWith('images/')) res.images.add(it.path);
     }
     return res;
@@ -516,28 +633,29 @@ const Sync = (() => {
     return (await r.json()).content.sha;
   }
 
-  async function pushTask(t, remote, sha) {
+  async function pushItem(col, t, remote, sha) {
     const startedAt = t.updatedAt || 0;
-    const paths = [];
-    for (const img of t.images || []) {
-      const p = await imgPath(img);
-      if (!remote.images.has(p)) {
-        try { await put(p, img.split(',')[1], undefined, `screenshot for #${t.no}`); }
-        catch (e) { if (e.status !== 422) throw e; } // 422 = already there
-        remote.images.add(p);
-      }
-      paths.push(p);
-    }
     const { _sha, _syncedAt, ...clean } = t;
-    clean.images = paths;
-    const newSha = await put(`tasks/${t.id}.json`, textToB64(JSON.stringify(clean, null, 1)), sha,
-      `#${t.no} [${STATUS_LABEL[t.status]}] ${t.text.slice(0, 60)}`);
+    if (col === 'tasks') {
+      const paths = [];
+      for (const img of t.images || []) {
+        const p = await imgPath(img);
+        if (!remote.images.has(p)) {
+          try { await put(p, img.split(',')[1], undefined, `screenshot for #${t.no}`); }
+          catch (e) { if (e.status !== 422) throw e; } // 422 = already there
+          remote.images.add(p);
+        }
+        paths.push(p);
+      }
+      clean.images = paths;
+    }
+    const newSha = await put(`${col}/${t.id}.json`, textToB64(JSON.stringify(clean, null, 1)), sha, COLS[col].label(t));
     t._sha = newSha; t._syncedAt = startedAt;
-    if (tasks.includes(t)) await DB.put(t);
+    if (COLS[col].get().includes(t)) await DB.put(t, col);
   }
 
-  async function fetchTask(id) {
-    const r = await gh(cUrl(`tasks/${id}.json`), { headers: { Accept: 'application/vnd.github.raw+json' } });
+  async function fetchItem(col, id) {
+    const r = await gh(cUrl(`${col}/${id}.json`), { headers: { Accept: 'application/vnd.github.raw+json' } });
     return JSON.parse(await r.text());
   }
 
@@ -556,12 +674,13 @@ const Sync = (() => {
     return out;
   }
 
-  async function applyRemote(data, sha) {
-    data.images = await resolveImages(data.images || []);
+  async function applyRemote(col, data, sha) {
+    if (col === 'tasks') data.images = await resolveImages(data.images || []);
     data._sha = sha; data._syncedAt = data.updatedAt || 0;
-    const i = tasks.findIndex(x => x.id === data.id);
-    if (i < 0) tasks.push(data); else tasks[i] = data;
-    await DB.put(data);
+    const list = COLS[col].get();
+    const i = list.findIndex(x => x.id === data.id);
+    if (i < 0) list.push(data); else list[i] = data;
+    await DB.put(data, col);
   }
 
   async function run() {
@@ -573,7 +692,7 @@ const Sync = (() => {
     try {
       const remote = await remoteState();
 
-      // 1. deletions made on this device
+      // 1. task deletions made on this device
       for (const id of getPend()) {
         const sha = remote.tasks.get(id);
         if (sha) {
@@ -583,25 +702,27 @@ const Sync = (() => {
         setPend(getPend().filter(x => x !== id));
       }
 
-      // 2. tasks this device knows about
-      for (const t of [...tasks]) {
-        const r = remote.tasks.get(t.id);
-        if (!r) {
-          if (t._sha) { tasks = tasks.filter(x => x !== t); await DB.del(t.id); changed = true; } // deleted on another device
-          else await pushTask(t, remote);                                                          // new here
-        } else if (r === t._sha) {
-          if (isDirty(t)) await pushTask(t, remote, r);                                            // changed here only
-        } else if (isDirty(t)) {                                                                   // changed on both: newer wins
-          const theirs = await fetchTask(t.id);
-          if ((theirs.updatedAt || 0) > (t.updatedAt || 0)) { await applyRemote(theirs, r); changed = true; }
-          else await pushTask(t, remote, r);
-        } else { await applyRemote(await fetchTask(t.id), r); changed = true; }                    // changed elsewhere only
-      }
-
-      // 3. tasks created on other devices
-      const have = new Set(tasks.map(t => t.id)), pend = getPend();
-      for (const [id, sha] of remote.tasks) {
-        if (!have.has(id) && !pend.includes(id)) { await applyRemote(await fetchTask(id), sha); changed = true; }
+      for (const col of ['tasks', 'journal']) {
+        const C = COLS[col], rmap = remote[col];
+        // 2. items this device knows about
+        for (const t of [...C.get()]) {
+          const r = rmap.get(t.id);
+          if (!r) {
+            if (t._sha) { C.set(C.get().filter(x => x !== t)); await DB.del(t.id, col); changed = true; } // deleted on another device
+            else await pushItem(col, t, remote);                                                          // new here
+          } else if (r === t._sha) {
+            if (isDirty(t)) await pushItem(col, t, remote, r);                                            // changed here only
+          } else if (isDirty(t)) {                                                                        // changed on both: newer wins
+            const theirs = await fetchItem(col, t.id);
+            if ((theirs.updatedAt || 0) > (t.updatedAt || 0)) { await applyRemote(col, theirs, r); changed = true; }
+            else await pushItem(col, t, remote, r);
+          } else { await applyRemote(col, await fetchItem(col, t.id), r); changed = true; }               // changed elsewhere only
+        }
+        // 3. items created on other devices
+        const have = new Set(C.get().map(t => t.id)), pend = col === 'tasks' ? getPend() : [];
+        for (const [id, sha] of rmap) {
+          if (!have.has(id) && !pend.includes(id)) { await applyRemote(col, await fetchItem(col, id), sha); changed = true; }
+        }
       }
 
       lastOk = now(); lastErr = '';
@@ -626,7 +747,7 @@ const Sync = (() => {
   function status() {
     const b = $('#btnSync');
     b.classList.remove('ok', 'err');
-    const waiting = cfg ? tasks.filter(isDirty).length : 0;
+    const waiting = cfg ? [...tasks, ...journal].filter(isDirty).length : 0;
     b.classList.toggle('busy', busy);
     const set = (icon, label) => { b.innerHTML = ic(icon) + `<span>${esc(label)}</span>`; };
     if (!cfg) { set('cloudOff', 'Sync off'); b.title = 'Click to sync tasks across your devices'; }
@@ -702,7 +823,27 @@ function setStatusTab(s) {
   state.status = s;
   $$('#statusTabs button').forEach(b => b.classList.toggle('sel', b.dataset.s === s));
 }
+function setPage(p) {
+  state.page = p;
+  $('#pageTasks').hidden = p !== 'tasks'; $('#pageCalendar').hidden = p !== 'calendar';
+  $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports';
+  $$('#nav button').forEach(b => b.classList.toggle('sel', b.dataset.page === p));
+  localStorage.setItem('page', p);
+  window.scrollTo({ top: 0 });
+  render();
+}
+function setView(v) {
+  state.view = v;
+  $$('.view-toggle button').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
+  $('#list').hidden = v !== 'list'; $('#board').hidden = v !== 'board'; $('#grid').hidden = v !== 'grid';
+  $('#statusTabs').style.visibility = v === 'board' ? 'hidden' : '';
+  localStorage.setItem('view', v);
+  render();
+}
 function bind() {
+  $('#nav').onclick = e => { const b = e.target.closest('[data-page]'); if (b) setPage(b.dataset.page); };
+  $('#fModule').onchange = e => { state.module = e.target.value; render(); };
+  $('#fPerson').onchange = e => { state.person = e.target.value; render(); };
   // quick add
   const q = $('#qText');
   q.addEventListener('focus', () => $('#quick').classList.add('focus'));
@@ -762,7 +903,7 @@ function bind() {
     }
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if (typing || e.ctrlKey || e.metaKey || e.altKey || openId) return;
-    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); q.focus(); }
+    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); if (state.page !== 'tasks') setPage('tasks'); q.focus(); }
     if (e.key === '/') { e.preventDefault(); $('#fSearch').focus(); }
     if (e.key === '?') $('#help').hidden = false;
   });
@@ -772,21 +913,13 @@ function bind() {
   $('#fPrio').onchange = e => { state.prio = e.target.value; render(); };
   $('#fSort').onchange = e => { state.sort = e.target.value; render(); };
   $('#fSearch').oninput = e => { state.q = e.target.value; render(); };
-  $('.view-toggle').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.view = b.dataset.v;
-    $$('.view-toggle button').forEach(x => x.classList.toggle('sel', x === b));
-    $('#list').hidden = state.view !== 'list'; $('#board').hidden = state.view !== 'board';
-    $('#statusTabs').style.visibility = state.view === 'list' ? '' : 'hidden';
-    localStorage.setItem('view', state.view);
-    render();
-  };
+  $('.view-toggle').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
   $('#stats').onclick = e => {
     const b = e.target.closest('[data-go]'); if (!b) return;
     const go = b.dataset.go;
     if (go === 'urgent') { setStatusTab('open'); state.prio = 'urgent'; $('#fPrio').value = 'urgent'; }
     else { setStatusTab(go); state.prio = ''; $('#fPrio').value = ''; }
-    if (state.view !== 'list') $('.view-toggle [data-v=list]').click(); else render();
+    if (state.view === 'board') setView('list'); else render();
   };
 
   // cards (list + board share the same handler)
@@ -806,6 +939,17 @@ function bind() {
     openModal(t.id);
   };
   $('#list').onclick = onCard; $('#board').onclick = onCard;
+  $('#grid').addEventListener('click', e => {
+    const row = e.target.closest('tr[data-id]'); if (!row || e.target.closest('select')) return;
+    openModal(row.dataset.id);
+  });
+  $('#grid').addEventListener('change', e => {
+    const sel = e.target.closest('select[data-f]'); if (!sel) return;
+    const t = tasks.find(x => x.id === sel.closest('tr').dataset.id);
+    if (sel.dataset.f === 'status') setStatus(t, sel.value);
+    else { log(t, `Priority: ${PRIO_LABEL[t.prio]} → ${PRIO_LABEL[sel.value]}`); t.prio = sel.value; save(t); }
+    render();
+  });
 
   // board drag & drop
   let dragId = null;
@@ -828,6 +972,40 @@ function bind() {
   $('#mPrio').onchange = e => modalField('prio', e.target.value, 'Priority');
   $('#mWho').onchange = e => modalField('who', e.target.value.trim(), 'Asked by');
   $('#mDue').onchange = e => modalField('due', e.target.value, 'Due date');
+  $('#mModule').onchange = e => modalField('module', e.target.value.trim(), 'Module');
+  $('#mAssignee').onchange = e => modalField('assignee', e.target.value.trim(), 'Assigned to');
+  $('#mPlan').onchange = e => modalField('plan', e.target.value, 'Planned for');
+  $$('[data-plan]').forEach(b => b.onclick = () => {
+    const v = b.dataset.plan === '' ? '' : addDays(todayStr(), +b.dataset.plan);
+    $('#mPlan').value = v; modalField('plan', v, 'Planned for');
+  });
+  // steps
+  const stepAdd = () => {
+    const t = current(); const n = addSteps(t, $('#mStepText').value, $('#mStepWho').value.trim());
+    if (!n) return $('#mStepText').focus();
+    $('#mStepText').value = ''; $('#mStepText').style.height = ''; render(); $('#mStepText').focus();
+    if (n > 1) toast(`➕ ${n} steps added`);
+  };
+  $('#mStepAdd').onclick = stepAdd;
+  $('#mStepText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stepAdd(); } });
+  $('#mStepText').addEventListener('input', e => { const x = e.target; x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight, 160) + 'px'; });
+  $('#mSteps').addEventListener('click', e => {
+    const b = e.target.closest('[data-step]'); if (!b) return;
+    const t = current(), i = +b.closest('.step').dataset.si, st = t.steps[i];
+    if (b.dataset.step === 'cycle') {
+      setStepStatus(t, st, { pending: 'progress', progress: 'done', done: 'pending' }[st.status]);
+    } else if (confirm('Remove this step?')) {
+      t.steps.splice(i, 1); log(t, `Step removed: ${st.text}`, 'step'); save(t);
+    }
+    document.activeElement?.blur?.(); render();
+  });
+  $('#mSteps').addEventListener('change', e => {
+    const row = e.target.closest('.step'); if (!row) return;
+    const t = current(), st = t.steps[+row.dataset.si];
+    if (e.target.classList.contains('step-text')) { const v = e.target.value.trim(); if (v && v !== st.text) { st.text = v; save(t); } }
+    if (e.target.classList.contains('step-who-in')) { const v = e.target.value.trim(); if (v !== (st.who || '')) { log(t, `Step "${st.text}" assigned to ${v || me()}`, 'step'); st.who = v; save(t); } }
+    e.target.blur(); render();
+  });
   $('#mCopy').onclick = () => copyText(current());
   $('#mDelete').onclick = () => { const t = current(); if (confirm(`Delete task #${t.no}?`)) { openId = null; $('#modal').hidden = true; removeTask(t); } };
   $('#mAttach').onclick = () => $('#mFile').click();
@@ -866,11 +1044,11 @@ function bind() {
     document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); applyTheme();
   };
   applyTheme();
-  $('#fab').onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => q.focus(), 300); };
+  $('#fab').onclick = () => { if (state.page !== 'tasks') setPage('tasks'); window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => q.focus(), 300); };
   $('#help').addEventListener('click', e => { if (e.target.id === 'help' || e.target.closest('[data-close]')) $('#help').hidden = true; });
 
   // refresh "x min ago" labels every minute
-  setInterval(() => { if (!openId) render(); }, 60000);
+  setInterval(() => { if (!openId && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render(); }, 60000);
 }
 
 /* ---------------- start ---------------- */
@@ -878,6 +1056,7 @@ function bind() {
   try {
     await DB.open();
     tasks = (await DB.all()) || [];
+    journal = (await DB.all('journal')) || [];
     if (navigator.storage?.persist) navigator.storage.persist(); // ask browser not to auto-clear our data
   } catch (e) {
     toast('Storage not available: ' + e.message);
@@ -885,9 +1064,10 @@ function bind() {
   paintIcons();
   $('#year').textContent = new Date().getFullYear();
   bind();
-  if (localStorage.getItem('view') === 'board') $('.view-toggle [data-v=board]').click();
+  const v = localStorage.getItem('view'); if (v === 'board' || v === 'grid') setView(v);
+  const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
   render();
   checkBackup();
   Sync.init();
-  $('#qText').focus();
+  if (state.page === 'tasks') $('#qText').focus();
 })();

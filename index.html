@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -26,85 +26,109 @@
       <div class="brand-sub" id="greet"></div>
     </div>
   </div>
+  <nav class="nav" id="nav">
+    <button data-page="tasks" class="sel"><i data-ic="listChecks"></i><span>Tasks</span></button>
+    <button data-page="calendar"><i data-ic="calendar"></i><span>Calendar</span></button>
+    <button data-page="journal"><i data-ic="book"></i><span>Journal</span></button>
+    <button data-page="reports"><i data-ic="chart"></i><span>Reports</span></button>
+  </nav>
   <div class="top-actions">
     <button class="hdr-btn" id="btnSync" title="Sync tasks across all your devices"><i data-ic="cloud"></i><span>Sync off</span></button>
-    <button class="hdr-btn" id="btnExport" title="Download a backup file of all tasks + screenshots"><i data-ic="download"></i><span>Backup</span></button>
-    <button class="hdr-btn" id="btnImport" title="Restore tasks from a backup file"><i data-ic="upload"></i><span>Restore</span></button>
+    <button class="hdr-btn icon" id="btnExport" title="Download a backup file of all tasks, journal + screenshots"><i data-ic="download"></i></button>
+    <button class="hdr-btn icon hide-sm" id="btnImport" title="Restore from a backup file"><i data-ic="upload"></i></button>
     <input type="file" id="importFile" accept=".json" hidden>
     <button class="hdr-btn icon" id="btnTheme" title="Switch dark / light"><i data-ic="moon"></i></button>
-    <button class="hdr-btn icon hide-sm" id="btnHelp" title="Keyboard shortcuts"><i data-ic="help"></i></button>
+    <button class="hdr-btn icon hide-sm" id="btnHelp" title="Help & shortcuts"><i data-ic="help"></i></button>
   </div>
 </header>
 
 <div id="backupWarn" class="banner" hidden></div>
 
 <main>
-  <!-- KPI COUNTERS -->
-  <section class="stats" id="stats"></section>
+  <!-- ======================= TASKS PAGE ======================= -->
+  <div id="pageTasks" class="page">
+    <section class="stats" id="stats"></section>
 
-  <!-- QUICK ADD -->
-  <section class="quick" id="quick">
-    <div class="quick-head">
-      <div class="quick-plus"><i data-ic="plus"></i></div>
-      <textarea id="qText" rows="2" placeholder="What needs to be done? Paste a screenshot (Ctrl+V), type, or paste a numbered list…"></textarea>
-    </div>
-    <div class="thumbs" id="qThumbs"></div>
-    <div class="bulk" id="qBulk" hidden></div>
-    <div class="quick-row">
-      <div class="who-input"><i data-ic="user"></i><input id="qWho" list="whoList" placeholder="Who asked?" autocomplete="off"></div>
-      <datalist id="whoList"></datalist>
-      <div class="prio-pick" id="qPrio">
-        <button data-p="urgent" class="p-urgent" title="Alt+1"><span class="dot"></span>Urgent</button>
-        <button data-p="high" class="p-high" title="Alt+2"><span class="dot"></span>High</button>
-        <button data-p="medium" class="p-medium sel" title="Alt+3"><span class="dot"></span>Medium</button>
-        <button data-p="low" class="p-low" title="Alt+4"><span class="dot"></span>Low</button>
+    <section class="quick" id="quick">
+      <div class="quick-head">
+        <div class="quick-plus"><i data-ic="plus"></i></div>
+        <textarea id="qText" rows="2" placeholder="What needs to be done? Paste a screenshot (Ctrl+V), type, or paste a numbered list…"></textarea>
       </div>
-      <div class="quick-end">
-        <label class="due-input" title="Due date (optional)"><i data-ic="calendar"></i><input type="date" id="qDue"></label>
-        <button class="soft-btn" id="qAttach" title="Attach image files"><i data-ic="image"></i><span>Image</span></button>
-        <input type="file" id="qFile" accept="image/*" multiple hidden>
-        <button class="primary" id="qAdd"><i data-ic="plus"></i>Add task <kbd class="kbd-light hide-sm">Ctrl ↵</kbd></button>
+      <div class="thumbs" id="qThumbs"></div>
+      <div class="bulk" id="qBulk" hidden></div>
+      <div class="quick-row">
+        <div class="who-input"><i data-ic="user"></i><input id="qWho" list="whoList" placeholder="Who asked?" autocomplete="off"></div>
+        <div class="who-input"><i data-ic="folder"></i><input id="qModule" list="moduleList" placeholder="Module / project" autocomplete="off"></div>
+        <div class="prio-pick" id="qPrio">
+          <button data-p="urgent" class="p-urgent" title="Alt+1"><span class="dot"></span>Urgent</button>
+          <button data-p="high" class="p-high" title="Alt+2"><span class="dot"></span>High</button>
+          <button data-p="medium" class="p-medium sel" title="Alt+3"><span class="dot"></span>Medium</button>
+          <button data-p="low" class="p-low" title="Alt+4"><span class="dot"></span>Low</button>
+        </div>
+        <div class="quick-end">
+          <label class="due-input" title="Due date (optional)"><i data-ic="calendar"></i><input type="date" id="qDue"></label>
+          <button class="soft-btn" id="qAttach" title="Attach image files"><i data-ic="image"></i><span>Image</span></button>
+          <input type="file" id="qFile" accept="image/*" multiple hidden>
+          <button class="primary" id="qAdd"><i data-ic="plus"></i>Add task <kbd class="kbd-light hide-sm">Ctrl ↵</kbd></button>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+    <datalist id="whoList"></datalist>
+    <datalist id="moduleList"></datalist>
+    <datalist id="devList"></datalist>
 
-  <!-- TOOLBAR -->
-  <section class="toolbar">
-    <div class="seg scroll-x" id="statusTabs">
-      <button data-s="open" class="sel">Open</button>
-      <button data-s="pending" class="s-pending"><span class="dot"></span>Pending</button>
-      <button data-s="progress" class="s-progress"><span class="dot"></span>In Progress</button>
-      <button data-s="done" class="s-done"><span class="dot"></span>Completed</button>
-      <button data-s="all">All</button>
-    </div>
-    <div class="tool-right">
-      <div class="search"><i data-ic="search"></i><input id="fSearch" type="search" placeholder="Search tasks or people…"><kbd class="hide-sm">/</kbd></div>
-      <select id="fPrio" class="select" title="Filter by priority">
-        <option value="">All priorities</option>
-        <option value="urgent">Urgent</option>
-        <option value="high">High</option>
-        <option value="medium">Medium</option>
-        <option value="low">Low</option>
-      </select>
-      <select id="fSort" class="select" title="Sort">
-        <option value="prio">Priority first</option>
-        <option value="old">Oldest first</option>
-        <option value="new">Newest first</option>
-        <option value="due">Due date</option>
-      </select>
-      <div class="seg view-toggle">
-        <button data-v="list" class="sel" title="List view"><i data-ic="list"></i><span class="hide-sm">List</span></button>
-        <button data-v="board" title="Board view (drag cards between columns)"><i data-ic="board"></i><span class="hide-sm">Board</span></button>
+    <section class="toolbar">
+      <div class="seg scroll-x" id="statusTabs">
+        <button data-s="open" class="sel">Open</button>
+        <button data-s="today" class="s-plan"><span class="dot"></span>My Day</button>
+        <button data-s="pending" class="s-pending"><span class="dot"></span>Pending</button>
+        <button data-s="progress" class="s-progress"><span class="dot"></span>In Progress</button>
+        <button data-s="done" class="s-done"><span class="dot"></span>Completed</button>
+        <button data-s="all">All</button>
       </div>
-    </div>
-  </section>
+      <div class="tool-right">
+        <div class="search"><i data-ic="search"></i><input id="fSearch" type="search" placeholder="Search tasks, steps, people, modules…"><kbd class="hide-sm">/</kbd></div>
+        <select id="fModule" class="select" title="Filter by module"><option value="">All modules</option></select>
+        <select id="fPerson" class="select" title="Filter by developer"><option value="">Everyone</option></select>
+        <select id="fPrio" class="select" title="Filter by priority">
+          <option value="">All priorities</option>
+          <option value="urgent">Urgent</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <select id="fSort" class="select" title="Sort">
+          <option value="prio">Priority first</option>
+          <option value="old">Oldest first</option>
+          <option value="new">Newest first</option>
+          <option value="due">Due date</option>
+        </select>
+        <div class="seg view-toggle">
+          <button data-v="list" class="sel" title="List view"><i data-ic="list"></i><span class="hide-sm">List</span></button>
+          <button data-v="board" title="Board view (drag cards between columns)"><i data-ic="board"></i><span class="hide-sm">Board</span></button>
+          <button data-v="grid" title="Grid / table view"><i data-ic="table"></i><span class="hide-sm">Grid</span></button>
+        </div>
+      </div>
+    </section>
 
-  <section id="list" class="list"></section>
-  <section id="board" class="board" hidden>
-    <div class="col" data-s="pending"><h3 class="s-pending"><span class="dot"></span>Pending <span class="count"></span></h3><div class="col-body"></div></div>
-    <div class="col" data-s="progress"><h3 class="s-progress"><span class="dot"></span>In Progress <span class="count"></span></h3><div class="col-body"></div></div>
-    <div class="col" data-s="done"><h3 class="s-done"><span class="dot"></span>Completed <span class="count"></span></h3><div class="col-body"></div></div>
-  </section>
+    <section id="list" class="list"></section>
+    <section id="board" class="board" hidden>
+      <div class="col" data-s="pending"><h3 class="s-pending"><span class="dot"></span>Pending <span class="count"></span></h3><div class="col-body"></div></div>
+      <div class="col" data-s="progress"><h3 class="s-progress"><span class="dot"></span>In Progress <span class="count"></span></h3><div class="col-body"></div></div>
+      <div class="col" data-s="done"><h3 class="s-done"><span class="dot"></span>Completed <span class="count"></span></h3><div class="col-body"></div></div>
+    </section>
+    <section id="grid" class="grid-wrap" hidden></section>
+  </div>
+
+  <!-- ======================= CALENDAR PAGE ======================= -->
+  <div id="pageCalendar" class="page" hidden></div>
+
+  <!-- ======================= JOURNAL PAGE ======================= -->
+  <div id="pageJournal" class="page" hidden></div>
+
+  <!-- ======================= REPORTS PAGE ======================= -->
+  <div id="pageReports" class="page" hidden></div>
+
   <footer class="signature">
     <div class="sig-line"></div>
     <div class="sig-card">
@@ -131,7 +155,7 @@
       <button class="icon-btn danger" id="mDelete" title="Delete task"><i data-ic="trash"></i></button>
       <button class="icon-btn" id="mClose" title="Close (Esc)"><i data-ic="x"></i></button>
     </div>
-    <textarea id="mText" rows="4"></textarea>
+    <textarea id="mText" rows="3"></textarea>
     <div class="m-grid">
       <label>Status
         <select id="mStatus">
@@ -148,9 +172,31 @@
           <option value="low">Low</option>
         </select>
       </label>
+      <label>Module / project <input id="mModule" list="moduleList" placeholder="e.g. EDU Admission"></label>
+      <label>Assigned to <input id="mAssignee" list="devList" placeholder="Me"></label>
       <label>Who asked <input id="mWho" list="whoList"></label>
       <label>Due <input type="date" id="mDue"></label>
+      <label class="span2">Plan to work on
+        <div class="plan-row">
+          <input type="date" id="mPlan">
+          <button type="button" class="soft-btn small" data-plan="0">Today</button>
+          <button type="button" class="soft-btn small" data-plan="1">Tomorrow</button>
+          <button type="button" class="soft-btn small" data-plan="">Clear</button>
+        </div>
+      </label>
     </div>
+
+    <div class="m-section">
+      <div class="m-title"><i data-ic="listChecks"></i>Steps <span class="muted" id="mStepCount"></span><div class="spacer"></div></div>
+      <div class="progress big" id="mProgress"><span></span></div>
+      <div id="mSteps" class="steps-list"></div>
+      <div class="step-add">
+        <textarea id="mStepText" rows="1" placeholder="Add a step… (paste a numbered list to add many)"></textarea>
+        <input id="mStepWho" list="devList" placeholder="Developer (blank = me)" class="step-who">
+        <button class="primary small" id="mStepAdd"><i data-ic="plus"></i>Add</button>
+      </div>
+    </div>
+
     <div class="m-section">
       <div class="m-title"><i data-ic="image"></i>Screenshots <span class="muted hide-sm">· paste with Ctrl+V</span>
         <div class="spacer"></div>
@@ -187,18 +233,19 @@
 <!-- HELP -->
 <div class="modal" id="help" hidden>
   <div class="modal-box small-box">
-    <div class="modal-head"><b>Keyboard shortcuts</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
+    <div class="modal-head"><b>Help &amp; shortcuts</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
     <table class="keys">
       <tr><td><kbd>N</kbd></td><td>Jump to the new task box</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>V</kbd></td><td>Paste a screenshot anywhere on the page</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>Enter</kbd></td><td>Save the new task</td></tr>
-      <tr><td>1. 2. 3. / •</td><td>Paste a numbered or bulleted list → one task per line</td></tr>
+      <tr><td>1. 2. 3. / •</td><td>Paste a numbered or bulleted list → one task (or step) per line</td></tr>
       <tr><td><kbd>Alt</kbd> <kbd>1–4</kbd></td><td>Priority: Urgent / High / Medium / Low</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close window</td></tr>
     </table>
+    <p class="muted"><b>Steps:</b> open a task to split it into steps, each with its own developer. <b>My Day:</b> tasks you planned for today. <b>Journal:</b> write what you learned and plan tomorrow. <b>Reports:</b> what was done by day, module and developer.</p>
     <p class="muted" style="margin-bottom:6px">Designed &amp; built by <b>Denis Patel</b>.</p>
-    <p class="muted">Tasks are saved in this browser. Turn on <b>Sync</b> to keep the same list on every device (stored in your private GitHub repo). <b>Backup</b> downloads a copy of everything as one file.</p>
+    <p class="muted">Data is saved in this browser. Turn on <b>Sync</b> to keep the same data on every device (stored in your private GitHub repo).</p>
   </div>
 </div>
 
@@ -207,7 +254,7 @@
   <div class="modal-box small-box">
     <div class="sheet-handle"></div>
     <div class="modal-head"><b>Sync across devices</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
-    <p class="muted">Your tasks and screenshots are kept in your <b>private</b> GitHub repository, so the same list shows on every PC and on your phone. Do this once on each device.</p>
+    <p class="muted">Your tasks, journal and screenshots are kept in your <b>private</b> GitHub repository, so the same data shows on every PC and on your phone. Do this once on each device.</p>
     <ol class="steps">
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a></li>
       <li>Name: <code>Task Desk</code> · Expiration: <b>1 year</b></li>
@@ -228,6 +275,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=7"></script>
+<script src="views.js?v=7"></script>
 </body>
 </html>
