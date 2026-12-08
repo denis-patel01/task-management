@@ -508,32 +508,27 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-/* ============ signature footer ============ */
-.signature { margin: 56px auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.sig-line { width: min(420px, 80%); height: 1px; background: linear-gradient(90deg, transparent, var(--border-2), transparent); }
-.sig-card {
-  display: inline-flex; align-items: center; gap: 14px; padding: 12px 22px 12px 12px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
-  transition: transform .25s, box-shadow .25s;
+/* ============ signature footer (small, bottom-right) ============ */
+.signature { margin: 40px 0 0; padding: 14px 2px 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--border); }
+.sig-tag { font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .3px; }
+.sig-badge {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm); transition: transform .2s, box-shadow .2s, color .2s;
 }
-.sig-card:hover { transform: translateY(-3px); box-shadow: var(--shadow), 0 16px 36px -14px rgba(99, 102, 241, .55); }
+.sig-badge:hover { transform: translateY(-1px); color: var(--text); box-shadow: var(--shadow-sm), 0 8px 20px -10px rgba(99, 102, 241, .6); }
 .sig-mono {
-  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-  font-weight: 800; font-size: 16px; letter-spacing: .5px; background: var(--brand-grad);
-  box-shadow: 0 8px 18px -6px rgba(99, 102, 241, .7), inset 0 0 0 2px rgba(255, 255, 255, .25);
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  font-weight: 800; font-size: 9.5px; letter-spacing: .3px; background: var(--brand-grad);
 }
-.sig-small { font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .3px; text-align: left; }
 .sig-name {
-  font-size: 20px; font-weight: 800; letter-spacing: -.3px; line-height: 1.2; text-align: left;
-  background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #6366f1); background-size: 300% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: sigShine 8s linear infinite;
+  font-weight: 800; background: linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #6366f1); background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sigShine 8s linear infinite;
 }
 @keyframes sigShine { to { background-position: 300% 0; } }
 .heart { color: #ec4899; display: inline-block; animation: beat 1.6s ease-in-out infinite; }
 @keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.3); } 30% { transform: scale(.95); } 45% { transform: scale(1.15); } }
-.sig-tag { font-size: 11.5px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
-@media (max-width: 760px) { .signature { margin-top: 40px; } .sig-name { font-size: 18px; } }
+@media (max-width: 760px) { .signature { margin-top: 28px; } }
 
 /* =====================================================================
    v6 — navigation, steps, grid, calendar, journal, reports
@@ -868,3 +863,79 @@ i.plan { background: var(--plan); } i.due { background: var(--pending); } i.done
   .due-input { min-width: 0; flex: 1 1 0; }
   .quick-end .primary { flex: 0 0 auto; white-space: nowrap; }
 }
+
+/* ============ Notepad & Excel views ============ */
+.notepad, .excel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-sm); overflow: hidden; display: flex; flex-direction: column; }
+.np-bar, .xl-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.np-ic, .xl-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: #fff; }
+.np-ic { background: linear-gradient(135deg, #38bdf8, #2563eb); }
+.xl-ic { background: linear-gradient(135deg, #22c55e, #15803d); }
+.np-ic svg, .xl-ic svg { width: 15px; height: 15px; }
+.np-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.np-btn svg { width: 15px; height: 15px; }
+.np-btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
+.np-btn.save { border-color: var(--border-2); color: var(--text); }
+.np-btn.save.hot { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 6px 16px -8px var(--brand); }
+.np-help { padding: 10px 16px; display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--brand) 5%, var(--surface)); }
+.np-help code, .np-foot code { font-family: Consolas, 'Cascadia Mono', ui-monospace, monospace; background: color-mix(in srgb, var(--text) 8%, transparent); padding: 0 5px; border-radius: 4px; color: var(--text); }
+.np-text {
+  width: 100%; height: max(380px, calc(100vh - 330px)); resize: vertical; border: 0; outline: 0; padding: 14px 18px;
+  font: 14.5px/1.65 Consolas, 'Cascadia Mono', 'Courier New', ui-monospace, monospace; color: var(--text); background: var(--surface);
+  tab-size: 4; white-space: pre-wrap; caret-color: var(--brand);
+}
+.np-foot, .xl-foot {
+  display: flex; align-items: center; gap: 14px; padding: 6px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
+  background: color-mix(in srgb, var(--text) 3%, var(--surface)); white-space: nowrap; overflow: hidden;
+}
+.np-foot b { color: var(--text); }
+.np-foot .warn { color: var(--high-ink); cursor: help; }
+
+/* Excel */
+.xl-fx { display: flex; align-items: center; border-bottom: 1px solid var(--border); font-size: 13px; min-height: 30px; }
+.xl-ref { width: 64px; padding: 0 10px; align-self: stretch; display: flex; align-items: center; border-right: 1px solid var(--border); font-weight: 600; color: var(--muted); font-size: 12px; }
+.xl-fx-i { padding: 0 10px; font-style: italic; font-family: Georgia, serif; color: var(--muted); border-right: 1px solid var(--border); align-self: stretch; display: flex; align-items: center; }
+.xl-fxv { padding: 5px 10px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xl-scroll { overflow: auto; max-height: calc(100vh - 300px); min-height: 300px; }
+.xl { border-collapse: collapse; table-layout: fixed; font-size: 13px; width: max-content; min-width: 100%; }
+.xl th, .xl td { border: 1px solid color-mix(in srgb, var(--text) 11%, transparent); padding: 0; height: 30px; }
+.xl thead th {
+  position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--text) 5%, var(--surface)); color: var(--muted);
+  font-weight: 500; font-size: 12px; text-align: center; height: 24px;
+}
+.xl th.xrow, .xl th.xcorner {
+  position: sticky; left: 0; z-index: 2; background: color-mix(in srgb, var(--text) 5%, var(--surface)); color: var(--muted);
+  font-weight: 500; font-size: 11.5px; text-align: center; width: 44px;
+}
+.xl thead th.xcorner { z-index: 4; }
+.xl tr.xhead td { font-weight: 700; padding: 0 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, #16a34a 7%, var(--surface)); }
+.xl tr.xhead td:hover { background: color-mix(in srgb, #16a34a 14%, var(--surface)); }
+.xl td.xno { text-align: center; }
+.xl-open { border: 0; background: none; color: var(--brand); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.xl-open:hover { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.xl tbody tr[data-id] td.xno { box-shadow: inset 3px 0 0 var(--p); }
+.xc {
+  min-height: 29px; padding: 6px 8px; outline: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); cursor: cell; line-height: 1.35;
+}
+.xc:focus { white-space: pre-wrap; overflow: visible; text-overflow: clip; cursor: text; box-shadow: inset 0 0 0 2px #16a34a; background: var(--surface); position: relative; z-index: 1; }
+.xc[data-k="status"], .xc[data-k="prio"] { font-weight: 600; font-size: 12.5px; }
+tr[data-id] .xc[data-k="status"] { color: var(--s-ink); background: color-mix(in srgb, var(--s) 13%, transparent); }
+tr[data-id] .xc[data-k="prio"] { color: var(--p-ink); background: color-mix(in srgb, var(--p) 13%, transparent); }
+tr[data-id] .xc[data-k="status"]:focus, tr[data-id] .xc[data-k="prio"]:focus { background: var(--surface); }
+.xc.over { color: var(--urgent-ink); font-weight: 600; }
+.xl tr.s-done .xc[data-k="text"] { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.xl tr.s-done .xc[data-k="text"]:focus { text-decoration: none; color: var(--text); }
+.xl tr[data-new] .xc:empty:not(:focus)::before { content: ''; }
+.xl tr[data-new]:nth-child(1 of [data-new]) td:nth-child(3) .xc:empty:not(:focus)::before { content: 'Type a new task here…'; color: var(--muted); opacity: .7; }
+.xl tbody tr:hover th.xrow { color: var(--text); }
+.xl-tab { padding: 3px 14px; margin: -6px 0; border-bottom: 2px solid #16a34a; color: #15803d; font-weight: 700; background: var(--surface); }
+[data-theme="dark"] .xl-tab { color: #4ade80; }
+@media (max-width: 760px) {
+  .np-text { height: max(340px, calc(100vh - 360px)); font-size: 13.5px; padding: 12px; }
+  .xl-scroll { max-height: calc(100vh - 330px); }
+  .xl-fx { display: none; }
+}
+.xc:not(:focus) { max-height: 29px; line-height: 17px; padding-bottom: 0; border-bottom: 6px solid transparent; }  /* multi-line tasks show their first line until you click in */
+@media (max-width: 760px) { .signature { margin-bottom: 70px; } }  /* keep the badge clear of the + button */

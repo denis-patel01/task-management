@@ -451,7 +451,8 @@ function render() {
   renderStats();
   if (state.page !== 'tasks') { if (typeof renderPage === 'function') renderPage(); if (openId) renderModal(); return; }
   const list = filtered();
-  if (state.view === 'grid') { if (typeof renderGrid === 'function') renderGrid(list); }
+  if (state.view === 'excel') renderExcel(list);
+  else if (state.view === 'notepad') renderNotepad(list);
   else if (state.view === 'list') {
     $('#list').innerHTML = list.length ? list.map(cardHTML).join('')
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
@@ -824,6 +825,7 @@ function setStatusTab(s) {
   $$('#statusTabs button').forEach(b => b.classList.toggle('sel', b.dataset.s === s));
 }
 function setPage(p) {
+  if (p !== 'tasks') npFlush();
   state.page = p;
   $('#pageTasks').hidden = p !== 'tasks'; $('#pageCalendar').hidden = p !== 'calendar';
   $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports';
@@ -833,9 +835,10 @@ function setPage(p) {
   render();
 }
 function setView(v) {
+  if (state.view === 'notepad' && v !== 'notepad') npFlush();
   state.view = v;
   $$('.view-toggle button').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
-  $('#list').hidden = v !== 'list'; $('#board').hidden = v !== 'board'; $('#grid').hidden = v !== 'grid';
+  $('#list').hidden = v !== 'list'; $('#board').hidden = v !== 'board'; $('#notepad').hidden = v !== 'notepad'; $('#excel').hidden = v !== 'excel';
   $('#statusTabs').style.visibility = v === 'board' ? 'hidden' : '';
   localStorage.setItem('view', v);
   render();
@@ -901,7 +904,7 @@ function bind() {
     if (e.altKey && ['1', '2', '3', '4'].includes(e.key)) {
       e.preventDefault(); setDraftPrio(['urgent', 'high', 'medium', 'low'][+e.key - 1]); return;
     }
-    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
     if (typing || e.ctrlKey || e.metaKey || e.altKey || openId) return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); if (state.page !== 'tasks') setPage('tasks'); q.focus(); }
     if (e.key === '/') { e.preventDefault(); $('#fSearch').focus(); }
@@ -939,17 +942,6 @@ function bind() {
     openModal(t.id);
   };
   $('#list').onclick = onCard; $('#board').onclick = onCard;
-  $('#grid').addEventListener('click', e => {
-    const row = e.target.closest('tr[data-id]'); if (!row || e.target.closest('select')) return;
-    openModal(row.dataset.id);
-  });
-  $('#grid').addEventListener('change', e => {
-    const sel = e.target.closest('select[data-f]'); if (!sel) return;
-    const t = tasks.find(x => x.id === sel.closest('tr').dataset.id);
-    if (sel.dataset.f === 'status') setStatus(t, sel.value);
-    else { log(t, `Priority: ${PRIO_LABEL[t.prio]} → ${PRIO_LABEL[sel.value]}`); t.prio = sel.value; save(t); }
-    render();
-  });
 
   // board drag & drop
   let dragId = null;
@@ -1048,7 +1040,7 @@ function bind() {
   $('#help').addEventListener('click', e => { if (e.target.id === 'help' || e.target.closest('[data-close]')) $('#help').hidden = true; });
 
   // refresh "x min ago" labels every minute
-  setInterval(() => { if (!openId && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render(); }, 60000);
+  setInterval(() => { if (!openId && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) render(); }, 60000);
 }
 
 /* ---------------- start ---------------- */
@@ -1064,7 +1056,7 @@ function bind() {
   paintIcons();
   $('#year').textContent = new Date().getFullYear();
   bind();
-  const v = localStorage.getItem('view'); if (v === 'board' || v === 'grid') setView(v);
+  const v = localStorage.getItem('view'); if (['board', 'notepad', 'excel'].includes(v)) setView(v); else if (v === 'grid') setView('excel');
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
   render();
   checkBackup();

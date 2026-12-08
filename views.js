@@ -98,49 +98,6 @@ async function copyOut(text, msg) {
   catch { downloadFile('report.txt', text, 'text/plain'); toast('Clipboard blocked — downloaded as a file'); }
 }
 
-/* ================= GRID ================= */
-function renderGrid(list) {
-  const S = V.gridSort;
-  if (S) {
-    const val = {
-      no: t => t.no, text: t => t.text.toLowerCase(), module: t => (t.module || '~').toLowerCase(), prio: t => PRIO_RANK[t.prio],
-      status: t => ({ pending: 0, progress: 1, done: 2 })[t.status], steps: t => { const s = stepsOf(t); return s.length ? s.filter(x => x.status === 'done').length / s.length : -1; },
-      who: t => (t.who || '~').toLowerCase(), created: t => t.createdAt, due: t => t.due || '9999', plan: t => t.plan || '9999',
-    }[S.k];
-    list = [...list].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * S.dir);
-  }
-  const th = (k, label, cls = '') => `<th class="${cls}" data-sort="${k}">${label}${S?.k === k ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-  const sel = (f, cur, opts, cls) => `<select data-f="${f}" class="g-sel ${cls}">${Object.entries(opts).map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  $('#grid').innerHTML = `
-    <div class="grid-bar"><b>${plural(list.length, 'task')}</b><span class="muted hide-sm">· click a column to sort · click a row to open</span><span class="spacer"></span>
-      <button class="soft-btn small" id="gridCsv">${ic('download')}<span>Excel / CSV</span></button></div>
-    <div class="table-scroll"><table class="gtable">
-      <thead><tr>${th('no', '#', 'num')}${th('text', 'Task')}${th('module', 'Module')}${th('prio', 'Priority')}${th('status', 'Status')}${th('steps', 'Steps')}<th>People</th>${th('who', 'Asked by')}${th('created', 'Created')}${th('due', 'Due')}${th('plan', 'Plan')}</tr></thead>
-      <tbody>${list.map(t => {
-        const st = stepsOf(t), d = st.filter(x => x.status === 'done').length;
-        return `<tr data-id="${t.id}" class="s-${t.status} p-${t.prio}">
-          <td class="num">#${t.no}</td>
-          <td class="g-text"><div>${esc(t.text)}</div></td>
-          <td>${t.module ? `<span class="chip mod">${esc(t.module)}</span>` : '<span class="muted">—</span>'}</td>
-          <td>${sel('prio', t.prio, PRIO_LABEL, 'p-' + t.prio)}</td>
-          <td>${sel('status', t.status, STATUS_LABEL, 's-' + t.status)}</td>
-          <td>${st.length ? `<div class="g-steps"><div class="progress"><span style="width:${Math.round(d / st.length * 100)}%"></span></div>${d}/${st.length}</div>` : '<span class="muted">—</span>'}</td>
-          <td><span class="devs">${peopleOf(t).slice(0, 3).map(avatar).join('')}</span></td>
-          <td>${t.who ? esc(t.who) : '<span class="muted">—</span>'}</td>
-          <td class="nowrap" title="${fmt(t.createdAt)}">${shortDate(t.createdAt)}</td>
-          <td class="nowrap ${isOverdue(t) ? 'warn' : ''}">${t.due ? niceDate(t.due) : '<span class="muted">—</span>'}</td>
-          <td class="nowrap">${t.plan ? niceDate(t.plan) : '<span class="muted">—</span>'}</td>
-        </tr>`;
-      }).join('') || `<tr><td colspan="11" class="empty-row">No tasks match these filters</td></tr>`}</tbody>
-    </table></div>`;
-  $('#gridCsv').onclick = () => downloadFile(`tasks-${todayStr()}.csv`, tasksCSV(list));
-}
-document.addEventListener('click', e => {
-  const h = e.target.closest('#grid th[data-sort]'); if (!h) return;
-  const k = h.dataset.sort;
-  V.gridSort = V.gridSort?.k === k ? (V.gridSort.dir > 0 ? { k, dir: -1 } : null) : { k, dir: 1 };
-  render();
-});
 
 /* ================= page router ================= */
 function renderPage() {

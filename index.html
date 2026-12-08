@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -106,7 +106,8 @@
         <div class="seg view-toggle">
           <button data-v="list" class="sel" title="List view"><i data-ic="list"></i><span class="hide-sm">List</span></button>
           <button data-v="board" title="Board view (drag cards between columns)"><i data-ic="board"></i><span class="hide-sm">Board</span></button>
-          <button data-v="grid" title="Grid / table view"><i data-ic="table"></i><span class="hide-sm">Grid</span></button>
+          <button data-v="notepad" title="Notepad view — tasks as plain text lines"><i data-ic="file"></i><span class="hide-sm">Notepad</span></button>
+          <button data-v="excel" title="Excel view — edit cells, paste rows from Excel"><i data-ic="table"></i><span class="hide-sm">Excel</span></button>
         </div>
       </div>
     </section>
@@ -117,7 +118,8 @@
       <div class="col" data-s="progress"><h3 class="s-progress"><span class="dot"></span>In Progress <span class="count"></span></h3><div class="col-body"></div></div>
       <div class="col" data-s="done"><h3 class="s-done"><span class="dot"></span>Completed <span class="count"></span></h3><div class="col-body"></div></div>
     </section>
-    <section id="grid" class="grid-wrap" hidden></section>
+    <section id="notepad" class="notepad" hidden></section>
+    <section id="excel" class="excel" hidden></section>
   </div>
 
   <!-- ======================= CALENDAR PAGE ======================= -->
@@ -130,15 +132,10 @@
   <div id="pageReports" class="page" hidden></div>
 
   <footer class="signature">
-    <div class="sig-line"></div>
-    <div class="sig-card">
-      <div class="sig-mono">DP</div>
-      <div>
-        <div class="sig-small">Designed &amp; crafted with <span class="heart">♥</span> by</div>
-        <div class="sig-name">Denis Patel</div>
-      </div>
-    </div>
-    <div class="sig-tag">Task Desk · © <span id="year">2026</span> · All rights reserved</div>
+    <span class="sig-tag">Task Desk · © <span id="year">2026</span></span>
+    <span class="sig-badge" title="Designed &amp; crafted by Denis Patel">
+      <span class="sig-mono">DP</span><span>Crafted with <span class="heart">♥</span> by <b class="sig-name">Denis Patel</b></span>
+    </a>
   </footer>
 </main>
 
@@ -275,7 +272,8 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=7"></script>
-<script src="views.js?v=7"></script>
+<script src="sheets.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="views.js?v=8"></script>
 </body>
 </html>
