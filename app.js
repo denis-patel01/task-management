@@ -209,27 +209,84 @@ function filtered() {
   return list.sort(by);
 }
 
+/* ---------------- icons (inline SVG, lucide-style) ---------------- */
+const ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  play: '<polygon points="7 4 19 12 7 20 7 4"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  undo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  cloudOk: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 3.5-3.5"/>',
+  cloudOff: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.5 5.06"/>',
+  sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  board: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/>',
+  trash: '<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3 0 1.1.5 2.2 1.5 3z"/>',
+  circle: '<circle cx="12" cy="12" r="9"/>',
+  loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+  checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  party: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98-.7.1-1.22.72-1.22 1.43V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/>',
+};
+const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
+const STATUS_ICON = { pending: 'circle', progress: 'loader', done: 'checkCircle' };
+function avatar(name) {
+  const h = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  return `<span class="avatar" style="--h:${h}">${esc(ini)}</span>`;
+}
+const seen = new Set(); // cards already shown once (so only new ones animate in)
+
 function cardHTML(t) {
-  const meta = [
-    `<b>#${t.no}</b>`,
-    `<span class="pill p-${t.prio}">${PRIO_LABEL[t.prio]}</span>`,
-    `<span class="pill s-${t.status}">${STATUS_LABEL[t.status]}</span>`,
-    t.who ? `<span class="who">👤 ${esc(t.who)}</span>` : '',
-    `<span title="${fmt(t.createdAt)}">🕒 ${t.status === 'done' && t.completedAt ? 'done ' + ago(t.completedAt) : ago(t.createdAt)}</span>`,
-    t.due ? `<span class="${isOverdue(t) ? 'warn' : ''}">📅 ${isOverdue(t) ? 'Overdue · ' : 'Due '}${esc(t.due)}</span>` : '',
-    isStale(t) ? `<span class="warn" title="Open for more than ${STALE_DAYS} days">⏳ waiting ${Math.floor((now() - t.createdAt) / 864e5)}d</span>` : '',
-    t.notes?.length ? `<span>💬 ${t.notes.length}</span>` : '',
-  ].filter(Boolean).join(' ');
+  const fresh = !seen.has(t.id); seen.add(t.id);
+  const days = Math.floor((now() - t.createdAt) / 864e5);
+  const chips = [
+    t.due ? `<span class="chip ${isOverdue(t) ? 'warn' : 'ghost'}">${ic('calendar')}${isOverdue(t) ? 'Overdue · ' : 'Due '}${esc(t.due)}</span>` : '',
+    isStale(t) ? `<span class="chip warn" title="Open for more than ${STALE_DAYS} days">${ic('alert')}Waiting ${days}d</span>` : '',
+    t.notes?.length ? `<span class="chip ghost">${ic('msg')}${t.notes.length}</span>` : '',
+  ].join('');
   const thumbs = (t.images || []).slice(0, 4).map((src, i) => `<div class="thumb" data-img="${i}"><img src="${src}" alt="" loading="lazy"></div>`).join('')
     + ((t.images || []).length > 4 ? `<span class="muted">+${t.images.length - 4} more</span>` : '');
+  const btn = (act, cls, icon, label, title = '') => `<button class="act ${cls}" data-act="${act}" title="${title || label}">${ic(icon)}<span>${label}</span></button>`;
   const acts = t.status === 'pending'
-    ? `<button class="ghost btn-start" data-act="progress">▶ Start</button><button class="ghost btn-done" data-act="done">✔ Done</button>`
+    ? btn('progress', 'start', 'play', 'Start') + btn('done', 'finish', 'check', 'Done')
     : t.status === 'progress'
-      ? `<button class="ghost btn-done" data-act="done">✔ Done</button><button class="ghost" data-act="pending">⏸ Pause</button>`
-      : `<button class="ghost" data-act="pending">↺ Reopen</button>`;
-  return `<div class="card p-${t.prio} s-${t.status}" data-id="${t.id}" draggable="true">
-    <div class="body"><div class="meta">${meta}</div><div class="text">${esc(t.text)}</div><div class="thumbs">${thumbs}</div></div>
-    <div class="acts">${acts}<button class="ghost" data-act="copy" title="Copy text">📋</button></div></div>`;
+      ? btn('pending', '', 'pause', 'Pause') + btn('done', 'finish', 'check', 'Done')
+      : btn('pending', '', 'undo', 'Reopen');
+  const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
+  return `<article class="card p-${t.prio} s-${t.status}" data-id="${t.id}" draggable="true" style="${fresh ? '' : 'animation:none'}">
+    <div class="card-top">
+      <span class="no">#${t.no}</span>
+      <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>
+      <span class="chip stat s-${t.status}">${ic(STATUS_ICON[t.status])}${STATUS_LABEL[t.status]}</span>
+      ${chips}
+      <span class="spacer"></span>
+      <span class="time" title="Created ${fmt(t.createdAt)}">${ic('clock')}${when}</span>
+    </div>
+    <div class="text">${esc(t.text)}</div>
+    ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}
+    <div class="card-foot">
+      ${t.who ? `<span class="who">${avatar(t.who)}${esc(t.who)}</span>` : ''}
+      <div class="acts">${acts}<button class="act only" data-act="copy" title="Copy text">${ic('copy')}</button></div>
+    </div>
+  </article>`;
 }
 
 function renderStats() {
@@ -239,11 +296,15 @@ function renderStats() {
   const prog = tasks.filter(t => t.status === 'progress').length;
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const doneToday = tasks.filter(t => t.status === 'done' && t.completedAt >= start).length;
-  $('#stats').innerHTML = `
-    <button class="stat urgent ${urgent ? '' : 'zero'}" data-go="urgent"><b>${urgent}</b>Urgent open</button>
-    <button class="stat pending" data-go="pending"><b>${pending}</b>Pending</button>
-    <button class="stat progress" data-go="progress"><b>${prog}</b>In progress</button>
-    <button class="stat done" data-go="done"><b>${doneToday}</b>Done today</button>`;
+  const kpi = (cls, go, icon, n, label) =>
+    `<button class="kpi ${cls}" data-go="${go}"><div class="kpi-ic">${ic(icon)}</div><div><div class="kpi-num">${n}</div><div class="kpi-lbl">${label}</div></div></button>`;
+  $('#stats').innerHTML =
+    kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent open') +
+    kpi('k-pending', 'pending', 'inbox', pending, 'Pending') +
+    kpi('k-progress', 'progress', 'loader', prog, 'In progress') +
+    kpi('k-done', 'done', 'checkCircle', doneToday, 'Done today');
+  const h = new Date().getHours();
+  $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
   const names = [...new Set(tasks.map(t => t.who).filter(Boolean))].sort();
   $('#whoList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
@@ -254,12 +315,14 @@ function render() {
   const list = filtered();
   if (state.view === 'list') {
     $('#list').innerHTML = list.length ? list.map(cardHTML).join('')
-      : `<div class="empty">${tasks.length ? 'Nothing here 🎉' : 'No tasks yet. Type above or just press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste a screenshot.'}</div>`;
+      : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
+        ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
+        : '<b>No tasks yet</b>Type above, or just press <kbd>Ctrl</kbd> <kbd>V</kbd> to paste a screenshot.'}</div>`;
   } else {
     $$('#board .col').forEach(col => {
       const items = list.filter(t => t.status === col.dataset.s);
       $('.col-body', col).innerHTML = items.map(cardHTML).join('');
-      $('h3 span', col).textContent = items.length;
+      $('.count', col).textContent = items.length;
     });
   }
   if (openId) renderModal();
@@ -280,7 +343,7 @@ function renderModal(full) {
     `<div class="thumb" data-img="${i}"><img src="${src}" alt=""><button class="x" data-rm="${i}" title="Remove">✕</button></div>`).join('')
     || '<span class="muted">No screenshots</span>';
   $('#mNotes').innerHTML = (t.notes || []).slice().reverse().map(n => `<div class="note"><span class="muted">${fmt(n.at)}</span>${esc(n.text)}</div>`).join('');
-  $('#mLog').innerHTML = (t.log || []).slice().reverse().map(l => `<div>${fmt(l.at)} — ${esc(l.text)}</div>`).join('');
+  $('#mLog').innerHTML = (t.log || []).slice().reverse().map(l => `<div><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
 }
 function modalField(key, val, label) {
   const t = current(); if (!t || t[key] === val) return;
@@ -332,7 +395,7 @@ function checkBackup() {
   const days = Math.floor((now() - last) / 864e5);
   const el = $('#backupWarn');
   if (tasks.length >= 5 && days >= 7 && !Sync.on) {
-    el.innerHTML = `💾 ${last ? `Last backup was ${days} days ago.` : 'You have never taken a backup.'} Your tasks live only in this browser. <button class="ghost small" id="bwNow">Backup now</button>`;
+    el.innerHTML = `💾 ${last ? `Last backup was ${days} days ago.` : 'You have never taken a backup.'} Your tasks live only in this browser. <button class="soft-btn small" id="bwNow">Backup now</button>`;
     el.hidden = false;
     $('#bwNow').onclick = exportData;
   } else el.hidden = true;
@@ -510,10 +573,12 @@ const Sync = (() => {
     const b = $('#btnSync');
     b.classList.remove('ok', 'err');
     const waiting = cfg ? tasks.filter(isDirty).length : 0;
-    if (!cfg) { b.textContent = '☁ Sync off'; b.title = 'Click to sync tasks across your devices'; }
-    else if (busy) { b.textContent = '⟳ Syncing…'; }
-    else if (lastErr) { b.textContent = '⚠ Sync problem'; b.title = lastErr; b.classList.add('err'); }
-    else { b.textContent = waiting ? `☁ ${waiting} to upload` : `☁ Synced ${lastOk ? ago(lastOk) : ''}`; b.title = 'Last sync: ' + (lastOk ? fmt(lastOk) : 'never'); b.classList.add('ok'); }
+    b.classList.toggle('busy', busy);
+    const set = (icon, label) => { b.innerHTML = ic(icon) + `<span>${esc(label)}</span>`; };
+    if (!cfg) { set('cloudOff', 'Sync off'); b.title = 'Click to sync tasks across your devices'; }
+    else if (busy) { set('sync', 'Syncing…'); }
+    else if (lastErr) { set('alert', 'Sync problem'); b.title = lastErr; b.classList.add('err'); }
+    else { set('cloudOk', waiting ? `${waiting} to upload` : `Synced ${lastOk ? ago(lastOk) : ''}`); b.title = 'Last sync: ' + (lastOk ? fmt(lastOk) : 'never'); b.classList.add('ok'); }
     const info = $('#syncInfo');
     if (info) info.innerHTML = !cfg ? 'Not connected on this device.'
       : `Connected to <b>${esc(cfg.repo)}</b>. ${lastErr ? `<span class="warn">${esc(lastErr)}</span>` : 'Last sync: ' + (lastOk ? fmt(lastOk) : 'never')}`;
@@ -731,6 +796,13 @@ function bind() {
   $('#btnImport').onclick = () => $('#importFile').click();
   $('#importFile').onchange = e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; };
   $('#btnHelp').onclick = () => ($('#help').hidden = false);
+  const applyTheme = () => { $('#btnTheme').innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); };
+  $('#btnTheme').onclick = () => {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t; localStorage.setItem('theme', t); applyTheme();
+  };
+  applyTheme();
+  $('#fab').onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => q.focus(), 300); };
   $('#help').addEventListener('click', e => { if (e.target.id === 'help' || e.target.closest('[data-close]')) $('#help').hidden = true; });
 
   // refresh "x min ago" labels every minute
@@ -746,6 +818,7 @@ function bind() {
   } catch (e) {
     toast('Storage not available: ' + e.message);
   }
+  paintIcons();
   bind();
   if (localStorage.getItem('view') === 'board') $('.view-toggle [data-v=board]').click();
   render();
