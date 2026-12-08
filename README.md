@@ -1,5 +1,7 @@
 # My Task Desk
 
+_Designed & built by **Denis Patel**._
+
 A quick personal task portal. Paste a screenshot (Ctrl+V), type what's needed, pick a priority, press Ctrl+Enter.
 
 - Priority colours: Urgent (red), High (orange), Medium (blue), Low (grey)

@@ -4,13 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6366f1">
+<meta name="author" content="Denis Patel">
+<meta name="description" content="Task Desk — a personal task portal designed and built by Denis Patel.">
+<!-- Task Desk · Designed & crafted by Denis Patel -->
 <title>My Task Desk</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%236366f1'/><stop offset='1' stop-color='%23a855f7'/></linearGradient></defs><rect width='32' height='32' rx='9' fill='url(%23g)'/><path d='M9 16.5l4.5 4.5L23 11.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -102,6 +105,17 @@
     <div class="col" data-s="progress"><h3 class="s-progress"><span class="dot"></span>In Progress <span class="count"></span></h3><div class="col-body"></div></div>
     <div class="col" data-s="done"><h3 class="s-done"><span class="dot"></span>Completed <span class="count"></span></h3><div class="col-body"></div></div>
   </section>
+  <footer class="signature">
+    <div class="sig-line"></div>
+    <div class="sig-card">
+      <div class="sig-mono">DP</div>
+      <div>
+        <div class="sig-small">Designed &amp; crafted with <span class="heart">♥</span> by</div>
+        <div class="sig-name">Denis Patel</div>
+      </div>
+    </div>
+    <div class="sig-tag">Task Desk · © <span id="year">2026</span> · All rights reserved</div>
+  </footer>
 </main>
 
 <button class="fab" id="fab" title="New task"><i data-ic="plus"></i></button>
@@ -183,6 +197,7 @@
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close window</td></tr>
     </table>
+    <p class="muted" style="margin-bottom:6px">Designed &amp; built by <b>Denis Patel</b>.</p>
     <p class="muted">Tasks are saved in this browser. Turn on <b>Sync</b> to keep the same list on every device (stored in your private GitHub repo). <b>Backup</b> downloads a copy of everything as one file.</p>
   </div>
 </div>
@@ -213,6 +228,6 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

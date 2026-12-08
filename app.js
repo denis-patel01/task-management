@@ -883,6 +883,7 @@ function bind() {
     toast('Storage not available: ' + e.message);
   }
   paintIcons();
+  $('#year').textContent = new Date().getFullYear();
   bind();
   if (localStorage.getItem('view') === 'board') $('.view-toggle [data-v=board]').click();
   render();
