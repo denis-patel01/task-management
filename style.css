@@ -159,6 +159,14 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 60px; }
 .lightbox img { max-width: 100%; max-height: calc(100vh - 90px); border-radius: 6px; background: #fff; }
 .lb-actions { margin-top: 12px; display: flex; gap: 8px; }
 
+.steps { padding-left: 20px; font-size: 13px; margin: 8px 0 12px; }
+.steps li { margin-bottom: 3px; }
+.steps code, .modal code { background: #f1f5f9; padding: 0 4px; border-radius: 4px; }
+.field { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; margin-bottom: 8px; }
+.field input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 14px; }
+.sync-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+#btnSync.ok { border-color: rgba(74,222,128,.6); }
+#btnSync.err { border-color: #f87171; color: #fecaca; }
 .keys td { padding: 4px 8px; }
 kbd { background: #f1f5f9; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; }
 

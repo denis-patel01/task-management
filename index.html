@@ -12,6 +12,7 @@
   <div class="brand">✅ My Task Desk</div>
   <div class="stats" id="stats"></div>
   <div class="top-actions">
+    <button class="ghost" id="btnSync" title="Sync tasks across all your devices">☁ Sync off</button>
     <button class="ghost" id="btnExport" title="Download a backup file of all tasks + screenshots">⬇ Backup</button>
     <button class="ghost" id="btnImport" title="Restore tasks from a backup file">⬆ Restore</button>
     <input type="file" id="importFile" accept=".json" hidden>
@@ -153,7 +154,30 @@
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close window</td></tr>
     </table>
-    <p class="muted">Your tasks are saved inside this browser on this computer (nothing is uploaded). Use <b>⬇ Backup</b> now and then to keep a copy, and <b>⬆ Restore</b> to move them to another PC/browser.</p>
+    <p class="muted">Tasks are saved in this browser. Turn on <b>☁ Sync</b> to keep the same list on every device (stored in your private GitHub repo). <b>⬇ Backup</b> downloads a copy of everything as one file.</p>
+  </div>
+</div>
+
+<!-- SYNC SETTINGS -->
+<div class="modal" id="syncModal" hidden>
+  <div class="modal-box small-box">
+    <div class="modal-head"><b>☁ Sync across devices</b><div class="spacer"></div><button class="ghost" data-close>✕</button></div>
+    <p class="muted" style="font-size:13px">Your tasks and screenshots are kept in your <b>private</b> GitHub repository, so the same list shows on every PC and on your phone. Do this once on each device.</p>
+    <ol class="steps">
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a></li>
+      <li>Name: <code>Task Desk</code> · Expiration: <b>1 year</b> (or custom)</li>
+      <li>Repository access: <b>Only select repositories</b> → <code>task-desk-data</code></li>
+      <li>Permissions → Repository permissions → <b>Contents: Read and write</b></li>
+      <li>Click <b>Generate token</b>, copy it, and paste it below</li>
+    </ol>
+    <label class="field">Data repository <input id="syncRepo" value="denis-patel01/task-desk-data"></label>
+    <label class="field">Token <input id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off"></label>
+    <div class="sync-btns">
+      <button class="primary" id="syncConnect">Connect &amp; sync now</button>
+      <button class="ghost" id="syncNow" hidden>⟳ Sync now</button>
+      <button class="ghost danger" id="syncOff" hidden>Disconnect this device</button>
+    </div>
+    <div id="syncInfo" class="muted" style="margin-top:8px"></div>
   </div>
 </div>
 

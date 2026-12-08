@@ -44,6 +44,7 @@ const nextNo = () => tasks.reduce((m, t) => Math.max(m, t.no || 0), 0) + 1;
 function save(task) {
   task.updatedAt = now();
   DB.put(task).catch(err => toast('Could not save: ' + err.message));
+  Sync.schedule();
 }
 function log(task, text) { (task.log ||= []).push({ at: now(), text }); }
 
@@ -159,8 +160,12 @@ function setStatus(t, s) {
 }
 function removeTask(t) {
   tasks = tasks.filter(x => x.id !== t.id);
-  DB.del(t.id); render();
-  toast(`🗑 Task #${t.no} deleted`, 'Undo', () => { tasks.push(t); DB.put(t); render(); });
+  DB.del(t.id); Sync.markDeleted(t.id); render();
+  toast(`🗑 Task #${t.no} deleted`, 'Undo', () => {
+    Sync.unmarkDeleted(t.id);
+    t._sha = null; // re-upload as if new, in case the delete already reached GitHub
+    tasks.push(t); save(t); render();
+  });
 }
 async function copyText(t) {
   const txt = `#${t.no} [${PRIO_LABEL[t.prio]}] [${STATUS_LABEL[t.status]}]${t.who ? ' – ' + t.who : ''}\n${t.text}`;
@@ -312,12 +317,13 @@ async function importData(file) {
     let added = 0, updated = 0;
     for (const t of list) {
       if (!t.id || !t.text) continue;
+      delete t._sha; delete t._syncedAt; // let sync compare it fresh
       const i = tasks.findIndex(x => x.id === t.id);
       if (i < 0) { tasks.push(t); added++; }
       else if ((t.updatedAt || 0) > (tasks[i].updatedAt || 0)) { tasks[i] = t; updated++; } else continue;
       await DB.put(t);
     }
-    render();
+    render(); Sync.schedule();
     toast(`⬆ Restored: ${added} new, ${updated} updated`);
   } catch (e) { toast('Restore failed: ' + e.message); }
 }
@@ -325,12 +331,252 @@ function checkBackup() {
   const last = +localStorage.getItem('lastBackup') || 0;
   const days = Math.floor((now() - last) / 864e5);
   const el = $('#backupWarn');
-  if (tasks.length >= 5 && days >= 7) {
+  if (tasks.length >= 5 && days >= 7 && !Sync.on) {
     el.innerHTML = `💾 ${last ? `Last backup was ${days} days ago.` : 'You have never taken a backup.'} Your tasks live only in this browser. <button class="ghost small" id="bwNow">Backup now</button>`;
     el.hidden = false;
     $('#bwNow').onclick = exportData;
   } else el.hidden = true;
 }
+
+/* ---------------- cloud sync (private GitHub repo) ----------------
+   Repo layout:  tasks/<id>.json  (one small file per task)
+                 images/<sha1>.<ext>  (screenshots, uploaded once, shared by reference)
+   Each local task remembers the GitHub file version it last matched (_sha) and when (_syncedAt). */
+const Sync = (() => {
+  const API = 'https://api.github.com';
+  let cfg = JSON.parse(localStorage.getItem('sync') || 'null'); // {repo, token, branch}
+  let busy = false, again = false, timer = null, lastErr = '';
+  let lastOk = +localStorage.getItem('syncLast') || 0;
+  const pathOf = new Map(); // dataURL -> images/<hash>.<ext>
+
+  const getPend = () => JSON.parse(localStorage.getItem('pendingDeletes') || '[]');
+  const setPend = a => localStorage.setItem('pendingDeletes', JSON.stringify(a));
+  const isDirty = t => !t._sha || (t.updatedAt || 0) > (t._syncedAt || 0);
+
+  async function gh(path, opts = {}) {
+    const r = await fetch(API + path, {
+      cache: 'no-store', ...opts,
+      headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', ...(opts.headers || {}) },
+    });
+    if (!r.ok) {
+      const msg = (await r.json().catch(() => ({}))).message || r.statusText;
+      const e = new Error(`${r.status} ${msg}`); e.status = r.status; throw e;
+    }
+    return r;
+  }
+  const cUrl = p => `/repos/${cfg.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}`;
+  const bytesToB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+  const textToB64 = t => bytesToB64(new TextEncoder().encode(t));
+
+  async function imgPath(dataURL) {
+    if (pathOf.has(dataURL)) return pathOf.get(dataURL);
+    const h = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(dataURL));
+    const hex = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const ext = dataURL.match(/^data:image\/([\w.+-]+);/)?.[1] || 'png';
+    const p = `images/${hex}.${ext}`;
+    pathOf.set(dataURL, p);
+    return p;
+  }
+
+  async function remoteState() {
+    const res = { tasks: new Map(), images: new Set() };
+    let tree;
+    try { tree = await (await gh(`/repos/${cfg.repo}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`)).json(); }
+    catch (e) { if (e.status === 409 || e.status === 404) return res; throw e; } // empty repo
+    for (const it of tree.tree || []) {
+      if (it.type !== 'blob') continue;
+      const m = it.path.match(/^tasks\/(.+)\.json$/);
+      if (m) res.tasks.set(m[1], it.sha);
+      else if (it.path.startsWith('images/')) res.images.add(it.path);
+    }
+    return res;
+  }
+
+  async function put(path, b64, sha, message) {
+    const body = { message, content: b64, branch: cfg.branch };
+    if (sha) body.sha = sha;
+    const r = await gh(cUrl(path), { method: 'PUT', body: JSON.stringify(body) });
+    return (await r.json()).content.sha;
+  }
+
+  async function pushTask(t, remote, sha) {
+    const startedAt = t.updatedAt || 0;
+    const paths = [];
+    for (const img of t.images || []) {
+      const p = await imgPath(img);
+      if (!remote.images.has(p)) {
+        try { await put(p, img.split(',')[1], undefined, `screenshot for #${t.no}`); }
+        catch (e) { if (e.status !== 422) throw e; } // 422 = already there
+        remote.images.add(p);
+      }
+      paths.push(p);
+    }
+    const { _sha, _syncedAt, ...clean } = t;
+    clean.images = paths;
+    const newSha = await put(`tasks/${t.id}.json`, textToB64(JSON.stringify(clean, null, 1)), sha,
+      `#${t.no} [${STATUS_LABEL[t.status]}] ${t.text.slice(0, 60)}`);
+    t._sha = newSha; t._syncedAt = startedAt;
+    if (tasks.includes(t)) await DB.put(t);
+  }
+
+  async function fetchTask(id) {
+    const r = await gh(cUrl(`tasks/${id}.json`), { headers: { Accept: 'application/vnd.github.raw+json' } });
+    return JSON.parse(await r.text());
+  }
+
+  async function resolveImages(paths) {
+    const local = new Map();
+    for (const t of tasks) for (const img of t.images || []) local.set(await imgPath(img), img);
+    const out = [];
+    for (const p of paths) {
+      if (local.has(p)) { out.push(local.get(p)); continue; }
+      const r = await gh(cUrl(p), { headers: { Accept: 'application/vnd.github.raw+json' } });
+      const ext = p.split('.').pop();
+      const url = `data:image/${ext};base64,` + bytesToB64(new Uint8Array(await r.arrayBuffer()));
+      pathOf.set(url, p);
+      out.push(url);
+    }
+    return out;
+  }
+
+  async function applyRemote(data, sha) {
+    data.images = await resolveImages(data.images || []);
+    data._sha = sha; data._syncedAt = data.updatedAt || 0;
+    const i = tasks.findIndex(x => x.id === data.id);
+    if (i < 0) tasks.push(data); else tasks[i] = data;
+    await DB.put(data);
+  }
+
+  async function run() {
+    if (!cfg) return;
+    if (busy) { again = true; return; }
+    if (!navigator.onLine) { lastErr = 'Offline — will sync when back online'; return status(); }
+    busy = true; status();
+    let changed = false;
+    try {
+      const remote = await remoteState();
+
+      // 1. deletions made on this device
+      for (const id of getPend()) {
+        const sha = remote.tasks.get(id);
+        if (sha) {
+          await gh(cUrl(`tasks/${id}.json`), { method: 'DELETE', body: JSON.stringify({ message: 'delete task', sha, branch: cfg.branch }) });
+          remote.tasks.delete(id);
+        }
+        setPend(getPend().filter(x => x !== id));
+      }
+
+      // 2. tasks this device knows about
+      for (const t of [...tasks]) {
+        const r = remote.tasks.get(t.id);
+        if (!r) {
+          if (t._sha) { tasks = tasks.filter(x => x !== t); await DB.del(t.id); changed = true; } // deleted on another device
+          else await pushTask(t, remote);                                                          // new here
+        } else if (r === t._sha) {
+          if (isDirty(t)) await pushTask(t, remote, r);                                            // changed here only
+        } else if (isDirty(t)) {                                                                   // changed on both: newer wins
+          const theirs = await fetchTask(t.id);
+          if ((theirs.updatedAt || 0) > (t.updatedAt || 0)) { await applyRemote(theirs, r); changed = true; }
+          else await pushTask(t, remote, r);
+        } else { await applyRemote(await fetchTask(t.id), r); changed = true; }                    // changed elsewhere only
+      }
+
+      // 3. tasks created on other devices
+      const have = new Set(tasks.map(t => t.id)), pend = getPend();
+      for (const [id, sha] of remote.tasks) {
+        if (!have.has(id) && !pend.includes(id)) { await applyRemote(await fetchTask(id), sha); changed = true; }
+      }
+
+      lastOk = now(); lastErr = '';
+      localStorage.setItem('syncLast', lastOk);
+    } catch (e) {
+      lastErr = e.status === 401 ? 'Token is wrong or expired — open ☁ Sync and paste a new one'
+        : e.status === 403 || e.status === 404 ? 'Token has no access to the data repo (check step 3 & 4)'
+          : e.status === 409 ? 'Busy, retrying…' : e.message;
+      if (e.status === 409) schedule(3000);
+    }
+    busy = false;
+    if (changed) render();
+    status();
+    if (again) { again = false; schedule(300); }
+  }
+
+  function schedule(ms = 1500) {
+    if (!cfg) return;
+    clearTimeout(timer); timer = setTimeout(run, ms);
+  }
+
+  function status() {
+    const b = $('#btnSync');
+    b.classList.remove('ok', 'err');
+    const waiting = cfg ? tasks.filter(isDirty).length : 0;
+    if (!cfg) { b.textContent = '☁ Sync off'; b.title = 'Click to sync tasks across your devices'; }
+    else if (busy) { b.textContent = '⟳ Syncing…'; }
+    else if (lastErr) { b.textContent = '⚠ Sync problem'; b.title = lastErr; b.classList.add('err'); }
+    else { b.textContent = waiting ? `☁ ${waiting} to upload` : `☁ Synced ${lastOk ? ago(lastOk) : ''}`; b.title = 'Last sync: ' + (lastOk ? fmt(lastOk) : 'never'); b.classList.add('ok'); }
+    const info = $('#syncInfo');
+    if (info) info.innerHTML = !cfg ? 'Not connected on this device.'
+      : `Connected to <b>${esc(cfg.repo)}</b>. ${lastErr ? `<span class="warn">${esc(lastErr)}</span>` : 'Last sync: ' + (lastOk ? fmt(lastOk) : 'never')}`;
+    $('#syncNow').hidden = $('#syncOff').hidden = !cfg;
+    $('#syncConnect').textContent = cfg ? 'Save new token' : 'Connect & sync now';
+  }
+
+  async function connect(repo, token) {
+    repo = repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, '');
+    token = token.trim();
+    if (!repo.includes('/') || !token) throw new Error('Fill in both the repository and the token');
+    const prev = cfg;
+    cfg = { repo, token };
+    try {
+      const info = await (await gh(`/repos/${repo}`)).json();
+      if (!info.private && !confirm('Warning: this repository is PUBLIC, so anyone could read your tasks. Continue anyway?')) throw new Error('Cancelled');
+      if (info.permissions && !info.permissions.push) throw new Error('Token can only read. Set "Contents: Read and write" on the token.');
+      cfg.branch = info.default_branch || 'main';
+      localStorage.setItem('sync', JSON.stringify(cfg));
+      lastErr = '';
+    } catch (e) {
+      cfg = prev;
+      if (e.status === 401) throw new Error('GitHub did not accept this token');
+      if (e.status === 404) throw new Error('Repository not found, or the token was not given access to it');
+      throw e;
+    }
+    await run();
+  }
+
+  function disconnect() {
+    cfg = null; localStorage.removeItem('sync'); clearTimeout(timer); lastErr = ''; status();
+  }
+
+  function init() {
+    $('#btnSync').onclick = () => { $('#syncModal').hidden = false; $('#syncToken').value = ''; if (cfg) $('#syncRepo').value = cfg.repo; status(); };
+    $('#syncModal').addEventListener('click', e => { if (e.target.id === 'syncModal' || e.target.closest('[data-close]')) $('#syncModal').hidden = true; });
+    $('#syncConnect').onclick = async () => {
+      const btn = $('#syncConnect'); btn.disabled = true;
+      $('#syncInfo').textContent = 'Connecting…';
+      try {
+        await connect($('#syncRepo').value, $('#syncToken').value);
+        $('#syncToken').value = '';
+        if (!lastErr) { $('#syncModal').hidden = true; toast('☁ Sync is on — this device is up to date'); }
+      } catch (e) { $('#syncInfo').innerHTML = `<span class="warn">${esc(e.message)}</span>`; }
+      btn.disabled = false;
+    };
+    $('#syncNow').onclick = () => run();
+    $('#syncOff').onclick = () => { if (confirm('Stop syncing on this device? Tasks already here stay here.')) disconnect(); };
+    setInterval(run, 60000);                      // pick up changes from other devices
+    setInterval(status, 30000);                   // refresh "synced x min ago"
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
+    window.addEventListener('online', () => run());
+    status();
+    run();
+  }
+
+  return {
+    init, schedule,
+    markDeleted: id => { if (!getPend().includes(id)) setPend([...getPend(), id]); schedule(); },
+    unmarkDeleted: id => setPend(getPend().filter(x => x !== id)),
+    get on() { return !!cfg; },
+  };
+})();
 
 /* ---------------- events ---------------- */
 function setStatusTab(s) {
@@ -504,5 +750,6 @@ function bind() {
   if (localStorage.getItem('view') === 'board') $('.view-toggle [data-v=board]').click();
   render();
   checkBackup();
+  Sync.init();
   $('#qText').focus();
 })();
