@@ -1,5 +1,5 @@
 /**
- * Task Desk → Google Sheet bridge            (Task Desk · designed & built by Denis Patel)
+ * Task Desk ⇄ Google Sheet bridge (two-way)            (Task Desk · designed & built by Denis Patel)
  *
  * HOW TO USE (one time, ~5 minutes):
  *   1. Open your Google Sheet → Extensions → Apps Script
@@ -14,6 +14,10 @@
  *   - "Sync to Sheet" in Task Desk sends all tasks here. The first sheet gets one row per task,
  *     a "Journal" sheet gets one row per day, and a hidden "_taskdesk_data" sheet keeps the full data
  *     so the manager link can show the same lists, calendar and reports.
+ *   - Two-way: you may edit Title, Description, Status, Priority, Module, Asked by, Assigned to, Due and
+ *     Planned for right in the sheet, or type a new row (leave No. empty). Task Desk brings those edits
+ *     back before every sync and when it opens. A hidden "_taskdesk_sent" sheet remembers what was last
+ *     sent, so only the cells you really changed are taken. Deleting a row here never deletes a task.
  *   - The manager link reads that data. Every request must carry the secret key that Task Desk
  *     created on your first sync — without it nothing is returned (and nothing can be written).
  *   - Lost the key or want to cut off old links? Run resetKey() once from the editor (▶ Run),
@@ -21,6 +25,8 @@
  */
 
 const DATA_SHEET = '_taskdesk_data';
+const SENT_SHEET = '_taskdesk_sent';   // copy of the rows as last sent — to spot what was edited in the sheet
+const EDITABLE = ['Title', 'Description', 'Status', 'Priority', 'Module', 'Asked by', 'Assigned to', 'Due', 'Planned for'];
 const JOURNAL_SHEET = 'Journal';
 const CHUNK = 40000; // a sheet cell holds 50,000 characters at most
 
@@ -31,15 +37,22 @@ function doPost(e) {
     if (!checkKey_(body.key, false)) return out_({ ok: false, error: 'wrong key' });
     return out_(readData_());
   }
+  if (body.action === 'pull') {                       // Task Desk asks: what was edited in the sheet?
+    const saved = PropertiesService.getScriptProperties().getProperty('KEY');
+    if (!saved) return out_({ ok: true, v: 2, changes: [], adds: [], baseline: false });
+    if (!body.key || saved !== body.key) return out_({ ok: false, error: 'wrong key' });
+    return out_(pull_());
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     if (!checkKey_(body.key, true)) return out_({ ok: false, error: 'wrong key' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     writeTable_(firstSheet_(ss), body.sheet.header, body.sheet.rows, true);
+    writeSent_(ss, body.sheet.header, body.sheet.rows);
     writeTable_(ss.getSheetByName(JOURNAL_SHEET) || ss.insertSheet(JOURNAL_SHEET), body.journalSheet.header, body.journalSheet.rows, false);
     writeData_(ss, JSON.stringify(body.data));
-    return out_({ ok: true, rows: body.sheet.rows.length, at: new Date().toISOString(), sheetUrl: ss.getUrl() });
+    return out_({ ok: true, v: 2, rows: body.sheet.rows.length, at: new Date().toISOString(), sheetUrl: ss.getUrl() });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
   } finally {
@@ -78,7 +91,7 @@ function checkKey_(key, mayClaim) {
 }
 
 function firstSheet_(ss) {
-  const visible = ss.getSheets().filter(s => s.getName() !== DATA_SHEET && s.getName() !== JOURNAL_SHEET);
+  const visible = ss.getSheets().filter(s => [DATA_SHEET, SENT_SHEET, JOURNAL_SHEET].indexOf(s.getName()) < 0);
   return visible[0] || ss.insertSheet('Tasks', 0);
 }
 
@@ -111,6 +124,44 @@ function writeTable_(sh, header, rows, colour) {
     if (i < 0) return;
     sh.getRange(2, i + 1, rows.length, 1).setBackgrounds(rows.map(r => [PAINT[col][r[i]] || '#ffffff']));
   });
+}
+
+/** Compares the task sheet with the copy last sent: returns only the cells edited here, plus new rows. */
+function pull_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const base = ss.getSheetByName(SENT_SHEET);
+  if (!base || base.getLastRow() < 1) return { ok: true, v: 2, changes: [], adds: [], baseline: false };
+  const sh = firstSheet_(ss);
+  if (sh.getLastRow() < 1) return { ok: true, v: 2, changes: [], adds: [], baseline: true };
+  const cur = sh.getDataRange().getDisplayValues(), old = base.getDataRange().getDisplayValues();
+  const H = cur[0].map(h => String(h).trim()), OH = old[0].map(h => String(h).trim());
+  const no = H.indexOf('No.'), ono = OH.indexOf('No.');
+  if (no < 0 || ono < 0) return { ok: true, v: 2, changes: [], adds: [], baseline: true, note: 'No. column missing' };
+  const before = {};
+  old.slice(1).forEach(r => { before[String(r[ono]).trim()] = r; });
+  const changes = [], adds = [];
+  cur.slice(1).forEach(r => {
+    const n = String(r[no]).trim(), o = before[n], f = {};
+    if (n && o) {
+      EDITABLE.forEach(h => {
+        const i = H.indexOf(h), j = OH.indexOf(h);
+        if (i >= 0 && j >= 0 && String(r[i]) !== String(o[j])) f[h] = String(r[i]);
+      });
+      if (Object.keys(f).length) changes.push({ no: Number(n), f: f });
+    } else if (!n) {
+      EDITABLE.forEach(h => { const i = H.indexOf(h); if (i >= 0 && String(r[i]).trim()) f[h] = String(r[i]); });
+      if (f['Title'] || f['Description']) adds.push(f);
+    }
+  });
+  return { ok: true, v: 2, changes: changes, adds: adds, baseline: true };
+}
+
+function writeSent_(ss, header, rows) {
+  let sh = ss.getSheetByName(SENT_SHEET);
+  if (!sh) { sh = ss.insertSheet(SENT_SHEET); sh.hideSheet(); }
+  sh.clear();
+  const all = [header].concat(rows).map(r => r.map(safe_));
+  sh.getRange(1, 1, all.length, header.length).setNumberFormat('@').setValues(all);
 }
 
 function writeData_(ss, json) {

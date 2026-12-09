@@ -1,7 +1,8 @@
-/* Task Desk — "Sync to Sheet" (Google Sheet copy) + read-only manager link.  Designed & built by Denis Patel.
+/* Task Desk — "Sync to Sheet" (two-way Google Sheet copy) + read-only manager link.  Designed & built by Denis Patel.
 
-   Owner:   Sync to Sheet → POSTs every task (no screenshots) to the user's own Apps Script web app,
-            which fills the first sheet, a Journal sheet and a hidden full-data sheet.
+   Owner:   Sync to Sheet → first brings back any cells edited in the sheet (and new rows typed there),
+            then POSTs every task (no screenshots) to the user's own Apps Script web app,
+            which fills the first sheet, a Journal sheet and hidden full-data / last-sent sheets.
    Manager: opens  …/task-management/#sheet=<script id>&key=<secret>  → the app loads that data from the
             sheet and shows everything view-only. Nothing is saved in the manager's browser.            */
 'use strict';
@@ -71,17 +72,78 @@ const GSheet = (() => {
     };
   }
 
+  /* ---------------- owner: bring back edits made in the sheet ---------------- */
+  const COLS = { 'Title': 'title', 'Description': 'text', 'Status': 'status', 'Priority': 'prio', 'Module': 'module',
+    'Asked by': 'who', 'Assigned to': 'assignee', 'Due': 'due', 'Planned for': 'plan' };
+  /** sheet text → task value; undefined = not understood (skipped) */
+  function fromCell(k, v) {
+    v = String(v ?? '').replace(/\r/g, '');
+    if (k === 'text') return v.trim();
+    v = v.replace(/\s+/g, ' ').trim();
+    if (k === 'status') return parseStatusWord(v) ?? undefined;
+    if (k === 'prio') return parsePrioWord(v) ?? undefined;
+    if (k === 'due' || k === 'plan') return parseDueWord(v) ?? undefined;
+    if (k === 'assignee' && v.toLowerCase() === String(me()).toLowerCase()) return '';
+    return v;
+  }
+  let skipped = '';
+  const oldScript = e => /reading 'header'|undefined/.test(e.message);
+  /** asks the sheet what was edited there and applies it. Returns how many tasks changed / were added. */
+  async function pullApply() {
+    const res = await call(cfg.id, { action: 'pull', key: cfg.key });
+    if (res.v !== 2) throw new Error("reading 'header'");
+    if (cfg.oldScript) { cfg.oldScript = false; persist(); }
+    let n = 0, bad = 0;
+    for (const c of res.changes || []) {
+      const t = tasks.find(x => x.no === c.no); if (!t) continue;
+      let hit = false;
+      for (const [h, raw] of Object.entries(c.f)) {
+        const k = COLS[h]; if (!k) continue;
+        const v = fromCell(k, raw);
+        if (v === undefined || (k === 'text' && !v && !t.title) || (k === 'title' && !v && !t.text)) { bad++; continue; }
+        if (k === 'plan') { if ((t.plan || '') !== v) { t.plan = v; log(t, `Planned for: ${v || 'none'}`); save(t); hit = true; } continue; }
+        if (k === 'status' ? t.status !== v : (t[k] || '') !== v) { editTask(t, k, v); hit = true; }
+      }
+      if (hit) { log(t, '↩ Edited in Google Sheet'); save(t); n++; }
+    }
+    for (const a of res.adds || []) {
+      const f = {};
+      for (const [h, raw] of Object.entries(a)) { const k = COLS[h]; if (!k) continue; const v = fromCell(k, raw); if (v === undefined) bad++; else f[k] = v; }
+      if (!f.text && !f.title) continue;
+      const t = sheetCreate(f, n);
+      if (f.plan) { t.plan = f.plan; save(t); }
+      log(t, '↩ Added in Google Sheet'); n++;
+    }
+    if (n) render();
+    skipped = bad ? ` · ⚠️ ${plural(bad, 'Sheet cell')} skipped (unknown status, priority or date — put back as it was)` : '';
+    return n;
+  }
+  /** quiet check (on open / when you come back to the tab); sends back right away if something came in */
+  async function refresh() {
+    if (!cfg?.id || busy || window.VIEW_ONLY || cfg.oldScript) return;
+    busy = true; paint();
+    let n = 0;
+    try { n = await pullApply(); }
+    catch (e) { if (oldScript(e)) { cfg.oldScript = true; persist(); } }
+    busy = false; paint();
+    if (n) { toast(`↩ ${plural(n, 'task')} updated from your Google Sheet${skipped}`); push(true); }
+  }
+
   /* ---------------- owner: Sync to Sheet ---------------- */
   async function push(quiet) {
     if (!cfg?.id) { openSettings(); return; }
     if (busy) { again = true; return; }
     busy = true; paint();
     try {
+      let got = 0;
+      try { got = await pullApply(); }                     // never overwrite what was typed in the sheet
+      catch (e) { if (!oldScript(e)) throw e; cfg.oldScript = true; }
       const res = await call(cfg.id, { action: 'write', key: cfg.key, ...payload() });
       Object.assign(cfg, { last: now(), rows: res.rows, err: '' });
       if (res.sheetUrl) cfg.sheetUrl = res.sheetUrl;
       persist();
-      if (!quiet) toast(`✅ ${plural(res.rows, 'task')} sent to Google Sheet`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
+      if (got) toast(`↩ ${plural(got, 'task')} updated from the Sheet · ✅ ${plural(res.rows, 'task')} sent${skipped}`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
+      else if (!quiet || skipped) toast(`✅ ${plural(res.rows, 'task')} sent to Google Sheet${skipped}`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
     } catch (e) {
       cfg.err = e.message; persist();
       if (!quiet) toast('Sheet sync failed — ' + e.message);
@@ -107,7 +169,8 @@ const GSheet = (() => {
     const info = $('#sheetInfo');
     if (info) {
       info.innerHTML = !cfg?.id ? 'Not connected yet.'
-        : `Connected. ${cfg.err ? `<span class="warn">${esc(cfg.err)}</span>` : `Last sent: <b>${cfg.last ? fmt(cfg.last) : 'never'}</b>${cfg.rows != null ? ` · ${plural(cfg.rows, 'task')}` : ''}`}`;
+        : `Connected. ${cfg.err ? `<span class="warn">${esc(cfg.err)}</span>` : `Last sent: <b>${cfg.last ? fmt(cfg.last) : 'never'}</b>${cfg.rows != null ? ` · ${plural(cfg.rows, 'task')}` : ''}`}`
+          + (cfg.oldScript ? `<div class="warn" style="margin-top:6px">Edits made in the Sheet are not brought back yet — copy the script again (step 2), paste it in Apps Script, then <b>Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy</b>.</div>` : '');
       $('#sheetConnect').textContent = cfg?.id ? 'Save' : 'Connect & send now';
       $('#sheetPush').hidden = $('#sheetLinkBox').hidden = $('#sheetOff').hidden = !cfg?.id;
       $('#sheetOpen').hidden = !cfg?.sheetUrl;
@@ -149,6 +212,12 @@ const GSheet = (() => {
     };
     paint();
     setInterval(paint, 60000);
+    // bring back Sheet edits when Task Desk opens, when you return to the tab, and every 5 minutes while open
+    setTimeout(refresh, 4000);
+    let lastCheck = 0;
+    const check = () => { if (document.visibilityState === 'visible' && now() - lastCheck > 60000) { lastCheck = now(); refresh(); } };
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 300000);
   }
 
   /* ---------------- manager: view-only link ---------------- */
