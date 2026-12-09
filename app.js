@@ -241,6 +241,10 @@ function addTask() {
     if (title) { made[0].title = title; save(made[0]); }
     msg = `✅ Task #${made[0].no} added`;
   }
+  // Brand-new tasks jump to the TOP of "My order", keeping the order they were added in.
+  const otherMin = tasks.filter(t => !made.includes(t)).reduce((m, t) => Math.min(m, posOf(t)), Infinity);
+  const topBase = Number.isFinite(otherMin) ? otherMin : 0;
+  made.forEach((t, k) => { t.pos = topBase - 1024 * (made.length - k); save(t); });
   resetDraft();
   if (state.status === 'done') setStatusTab('open');
   render();
@@ -435,7 +439,7 @@ function filtered() {
 const posOf = t => (typeof t.pos === 'number' ? t.pos : t.createdAt); // "My order": where you dragged it
 const SORTS = {
   manual: (a, b) => posOf(a) - posOf(b) || a.createdAt - b.createdAt,
-  prio: (a, b) => (a.status === 'done') - (b.status === 'done') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || (a.status === 'progress' ? -1 : 0) - (b.status === 'progress' ? -1 : 0) || a.createdAt - b.createdAt,
+  prio: (a, b) => (a.status === 'done') - (b.status === 'done') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || (a.status === 'progress' ? -1 : 0) - (b.status === 'progress' ? -1 : 0) || b.createdAt - a.createdAt,
   old: (a, b) => a.createdAt - b.createdAt,
   new: (a, b) => b.createdAt - a.createdAt,
   due: (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio],
@@ -453,8 +457,8 @@ function setPerson(p) {
   const f = $('#fPerson'); if (f) f.value = state.person;
   try { localStorage.setItem(window.VIEW_ONLY ? 'iamView' : 'iam', state.person); } catch {}
 }
-/** a new task made while looking at a colleague's tasks is assigned to that colleague */
-const defaultAssignee = () => (state.person && state.person !== me() ? state.person : '');
+/** a new task made while looking at a colleague's tasks goes to that colleague; otherwise it is mine */
+const defaultAssignee = () => (state.person && state.person !== me() ? state.person : me());
 
 function setSort(s) {
   state.sort = s; $('#fSort').value = s;
