@@ -116,6 +116,7 @@ const GSheet = (() => {
           }
         }
         const v = fromCell(k, raw);
+        const by = c.by?.[h]; if (by) History.ctx = `${by} · shared link`;
         if (v === undefined || (k === 'text' && !v && !t.title) || (k === 'title' && !v && !t.text)) {
           bad++;
           History.add({ kind: 'skip', taskId: t.id, no: t.no, title: taskLabel(t), field: k, value: raw,
@@ -124,6 +125,7 @@ const GSheet = (() => {
         }
         if (k === 'plan') { if ((t.plan || '') !== v) { t.plan = v; log(t, `Planned for: ${v || 'none'}`); save(t); hit = true; } continue; }
         if (k === 'status' ? t.status !== v : (t[k] || '') !== v) { editTask(t, k, v); hit = true; }
+        History.ctx = 'Google Sheet';
       }
       if (hit) { log(t, '↩ Edited in Google Sheet'); save(t); n++; }
     }
@@ -261,9 +263,27 @@ const GSheet = (() => {
     tasks = clone(data.tasks || []);
     journal = clone(data.journal || []);
   }
+  /** shared link: the person picked in “I am …” may Start / Pause / Done the tasks assigned to them */
+  function canAct(t) {
+    return !!(window.VIEW_ONLY && state.person && (t.assignee || window.VIEW_OWNER) === state.person);
+  }
+  async function markStatus(t, s) {
+    if (!canAct(t)) { toast(state.person ? `👀 #${t.no} is not assigned to ${state.person}` : '👤 Pick your name at the top-right first, then you can update your own tasks'); return; }
+    const prev = { status: t.status, completedAt: t.completedAt };
+    t.status = s; if (s === 'done') t.completedAt = now(); else delete t.completedAt;
+    render();
+    try {
+      await call(viewer.id, { action: 'status', key: viewer.key, no: t.no, status: STATUS_LABEL[s], by: state.person });
+      toast(s === 'done' ? `🎉 #${t.no} marked done — it is saved in the Google Sheet` : `✅ #${t.no} is now ${STATUS_LABEL[s]}`);
+      reload(false);
+    } catch (e) {
+      Object.assign(t, prev); if (!prev.completedAt) delete t.completedAt; render();
+      toast(/reading 'header'|undefined/.test(e.message) ? `Could not save — ask ${window.VIEW_OWNER} to update the Google Sheet script` : 'Could not save — ' + e.message);
+    }
+  }
   function bar(html) { const el = $('#viewerBar'); el.innerHTML = html; el.hidden = false; }
   function barInfo() {
-    bar(`<span class="vb-eye">${ic('eye')}</span><span><b>View only</b> · ${esc(window.VIEW_OWNER)}’s tasks, shared from Google Sheet · updated ${raw?.at ? ago(raw.at) : '—'}</span>
+    bar(`<span class="vb-eye">${ic('eye')}</span><span><b>${state.person ? `Hi ${esc(state.person)}` : 'View only'}</b> · ${window.VIEW_OWNER && window.VIEW_OWNER !== 'Me' ? esc(window.VIEW_OWNER) + '’s tasks' : 'Team tasks'}, shared from Google Sheet · updated ${raw?.at ? ago(raw.at) : '—'}${state.person ? ' · you can Start / Done your own tasks' : ' · <b>pick your name at the top-right</b> to update your own tasks'}</span>
       <span class="spacer"></span><button class="soft-btn small" id="vbRefresh">${ic('sync')}<span>Refresh</span></button>`);
     $('#vbRefresh').onclick = () => reload(true);
   }
@@ -305,5 +325,6 @@ const GSheet = (() => {
     setInterval(() => { if (!openId) reload(false); }, 120000);
   }
 
-  return { viewer, push, changed, blocked, startViewer, bindOwner, get on() { return !!cfg?.id; } };
+  document.addEventListener('change', e => { if (e.target.id === 'whoAmI' && viewer && raw) barInfo(); });
+  return { viewer, push, changed, blocked, startViewer, bindOwner, canAct, markStatus, get on() { return !!cfg?.id; } };
 })();

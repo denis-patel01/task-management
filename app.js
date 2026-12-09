@@ -553,7 +553,7 @@ function cardHTML(t) {
       : btn('pending', '', 'undo', 'Reopen');
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
-  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}" data-id="${t.id}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top">
       <span class="no">#${t.no}</span>
@@ -602,18 +602,17 @@ function renderStats() {
   const opts = a => a.map(n => `<option value="${esc(n)}">`).join('');
   const names = uniq(tasks.map(t => t.who));
   const modules = uniq(tasks.map(t => t.module));
-  const devs = uniq([me(), ...tasks.flatMap(peopleOf)]);
+  const devs = uniq([...(me() !== 'Me' ? [me()] : []), ...tasks.flatMap(peopleOf)]);   // everyone named in “Assigned to” and in steps
   $('#whoList').innerHTML = opts(names);
   $('#moduleList').innerHTML = opts(modules);
-  $('#devList').innerHTML = opts(devs);
+  $('#devList').innerHTML = opts(devs.filter(n => n !== 'Me'));
   const fill = (sel, all, list, cur) => { $(sel).innerHTML = `<option value="">${all}</option>` + list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
   fill('#fModule', 'All modules', modules, state.module);
   fill('#fPerson', 'Everyone', devs, state.person);
   const iam = $('#whoAmI');
   if (iam) {
     const narrow = matchMedia('(max-width: 560px)').matches;   // phones: just the name, to fit the header
-    const html = `<option value="">👥 ${narrow ? 'Everyone' : 'Everyone’s tasks'}</option>` + devs.map(n => `<option value="${esc(n)}">${n === 'Me' ? 'Me (set your name…)' : `${narrow ? '' : 'I am '}${esc(n)}`}</option>`).join('')
-      + (window.VIEW_ONLY ? '' : `<option value="__name">✏️ ${me() === 'Me' ? 'Set my name…' : 'Change my name…'}</option>`);
+    const html = `<option value="">👥 ${narrow ? 'Everyone' : 'Everyone’s tasks'}</option>` + devs.map(n => `<option value="${esc(n)}">${n === 'Me' ? 'Not assigned yet' : `${narrow ? '' : 'I am '}${esc(n)}`}</option>`).join('');
     if (iam.dataset.html !== html) { iam.innerHTML = html; iam.dataset.html = html; }
     if (iam.value !== state.person) iam.value = state.person;
     document.body.classList.toggle('as-person', !!state.person);
@@ -1240,6 +1239,7 @@ function bind() {
     if (act) {
       e.stopPropagation();
       if (act.dataset.act === 'copy') return copyText(t);
+      if (window.VIEW_ONLY) return GSheet.markStatus(t, act.dataset.act);   // shared link: a colleague updates their own task
       setStatus(t, act.dataset.act); render();
       if (act.dataset.act === 'done') toast(`🎉 #${t.no} completed`, 'Undo', () => { setStatus(t, 'progress'); render(); });
       return;

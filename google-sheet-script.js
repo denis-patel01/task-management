@@ -18,6 +18,8 @@
  *     Planned for right in the sheet, or type a new row (leave No. empty). Task Desk brings those edits
  *     back before every sync and when it opens. A hidden "_taskdesk_sent" sheet remembers what was last
  *     sent, so only the cells you really changed are taken. Deleting a row here never deletes a task.
+ *   - Colleagues: on the shared link a colleague picks their name and can Start / Pause / Done the tasks
+ *     assigned to them. That updates the Status cell here; Task Desk brings it in on its next sync.
  *   - Latest edit wins: a hidden "_taskdesk_edits" sheet notes the time of every cell you edit here.
  *     If the same field was also changed in Task Desk, whichever change is newer is kept.
  *   - The manager link reads that data. Every request must carry the secret key that Task Desk
@@ -39,6 +41,15 @@ function doPost(e) {
   if (body.action === 'read') {                       // the manager link asks for the data
     if (!checkKey_(body.key, false)) return out_({ ok: false, error: 'wrong key' });
     return out_(readData_());
+  }
+  if (body.action === 'status') {                     // a colleague on the shared link updates their own task
+    const saved = PropertiesService.getScriptProperties().getProperty('KEY');
+    if (!saved || body.key !== saved) return out_({ ok: false, error: 'wrong key' });
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try { return out_(setStatus_(body)); }
+    catch (err) { return out_({ ok: false, error: String(err && err.message || err) }); }
+    finally { lock.releaseLock(); }
   }
   if (body.action === 'pull') {                       // Task Desk asks: what was edited in the sheet?
     const saved = PropertiesService.getScriptProperties().getProperty('KEY');
@@ -143,22 +154,26 @@ function pull_() {
   if (no < 0 || ono < 0) return { ok: true, v: 2, changes: [], adds: [], baseline: true, note: 'No. column missing' };
   const before = {};
   old.slice(1).forEach(r => { before[String(r[ono]).trim()] = r; });
-  const at = {};                                       // "12|Module" → newest time that cell was edited by hand
+  const at = {}, who = {};                             // "12|Module" → newest time that cell was edited, and by whom
   const log = ss.getSheetByName(EDITS_SHEET);
-  if (log && log.getLastRow() > 0) log.getRange(1, 1, log.getLastRow(), 3).getValues().forEach(r => {
+  if (log && log.getLastRow() > 0) log.getRange(1, 1, log.getLastRow(), 4).getValues().forEach(r => {
     const k = String(r[0]).trim() + '|' + String(r[1]), t = Number(r[2]) || 0;
-    if (t > (at[k] || 0)) at[k] = t;
+    if (t > (at[k] || 0)) { at[k] = t; who[k] = String(r[3] || ''); }
   });
   const changes = [], adds = [], ignored = [];
   cur.slice(1).forEach(r => {
     const n = String(r[no]).trim(), o = before[n], f = {};
     if (n && o) {
-      const was = {}, when = {};
+      const was = {}, when = {}, by = {};
       EDITABLE.forEach(h => {
         const i = H.indexOf(h), j = OH.indexOf(h);
-        if (i >= 0 && j >= 0 && String(r[i]) !== String(o[j])) { f[h] = String(r[i]); was[h] = String(o[j]); if (at[n + '|' + h]) when[h] = at[n + '|' + h]; }
+        if (i >= 0 && j >= 0 && String(r[i]) !== String(o[j])) {
+          f[h] = String(r[i]); was[h] = String(o[j]);
+          if (at[n + '|' + h]) when[h] = at[n + '|' + h];
+          if (who[n + '|' + h]) by[h] = who[n + '|' + h];
+        }
       });
-      if (Object.keys(f).length) changes.push({ no: Number(n), f: f, was: was, at: when });
+      if (Object.keys(f).length) changes.push({ no: Number(n), f: f, was: was, at: when, by: by });
       H.forEach((h, i) => {                             // edits in columns that only change in Task Desk: report, never lose
         const j = OH.indexOf(h);
         if (h && EDITABLE.indexOf(h) < 0 && h !== 'No.' && h !== 'Last updated' && j >= 0 && String(r[i]) !== String(o[j])) ignored.push({ no: Number(n), h: h, v: String(r[i]) });
@@ -191,6 +206,40 @@ function onEdit(e) {
     }
     if (out.length) log.getRange(log.getLastRow() + 1, 1, out.length, 3).setValues(out);
   } catch (err) { /* never get in the way of typing */ }
+}
+
+/** Start / Pause / Done from the shared link — only for a task assigned to that person. */
+function setStatus_(body) {
+  const KEYS = { 'Pending': 'pending', 'In Progress': 'progress', 'Completed': 'done' };
+  if (!KEYS[body.status]) return { ok: false, error: 'unknown status' };
+  const by = String(body.by || '').trim(), no = String(body.no);
+  if (!by) return { ok: false, error: 'pick your name first' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), sh = firstSheet_(ss);
+  const all = sh.getDataRange().getDisplayValues(), head = all[0].map(h => String(h).trim());
+  const cNo = head.indexOf('No.'), cSt = head.indexOf('Status'), cAs = head.indexOf('Assigned to');
+  if (cNo < 0 || cSt < 0 || cAs < 0) return { ok: false, error: 'the sheet columns were changed' };
+  let row = -1;
+  for (let i = 1; i < all.length; i++) if (String(all[i][cNo]).trim() === no) { row = i; break; }
+  if (row < 0) return { ok: false, error: 'task #' + no + ' is not in the sheet' };
+  if (String(all[row][cAs]).trim().toLowerCase() !== by.toLowerCase()) return { ok: false, error: 'task #' + no + ' is not assigned to ' + by };
+  const before = all[row][cSt];
+  sh.getRange(row + 1, cSt + 1, 1, 1).setValues([[body.status]]);
+  const log = ss.getSheetByName(EDITS_SHEET);
+  if (log) log.getRange(log.getLastRow() + 1, 1, 1, 4).setValues([[no, 'Status', Date.now(), by]]);
+  // also update the shared data at once, so everyone with the link sees it straight away
+  const r = readData_();
+  if (r.ok) {
+    const t = (r.data.tasks || []).filter(x => String(x.no) === no)[0];
+    if (t) {
+      const s = KEYS[body.status];
+      t.status = s;
+      if (s === 'progress' && !t.startedAt) t.startedAt = Date.now();
+      if (s === 'done') t.completedAt = Date.now(); else delete t.completedAt;
+      (t.log = t.log || []).push({ at: Date.now(), text: 'Status: ' + before + ' → ' + body.status + ' (by ' + by + ', shared link)' });
+      writeData_(ss, JSON.stringify(r.data));
+    }
+  }
+  return { ok: true, no: Number(no), status: body.status };
 }
 
 function resetEdits_(ss) {
