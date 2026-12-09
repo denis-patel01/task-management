@@ -285,6 +285,9 @@ function setStepStatus(t, st, s) {
   if (s === 'done' && t.status !== 'done' && steps.every(x => x.status === 'done'))
     toast(`All ${steps.length} steps of #${t.no} are done`, 'Complete task', () => { setStatus(t, 'done'); render(); });
 }
+/** a task with no title, no description, no screenshots and no steps is empty — it gets deleted (kept in History) */
+const isBlankTask = t => !String(t.title || '').trim() && !String(t.text || '').trim() && !(t.images || []).length && !(t.steps || []).length;
+
 function removeTask(t) {
   if (window.VIEW_ONLY) return GSheet.blocked();
   tasks = tasks.filter(x => x.id !== t.id);
@@ -1369,6 +1372,13 @@ function bind() {
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
   if (GSheet.viewer) { await GSheet.startViewer(); return; }   // manager link: view-only, data comes from the Google Sheet
   History.baseline();              // from here on every change is written to History
+  const empty = tasks.filter(isBlankTask);   // tidy up empty tasks left behind earlier (each one stays restorable in History)
+  if (empty.length) {
+    tasks = tasks.filter(t => !isBlankTask(t));
+    empty.forEach(t => { DB.del(t.id); Sync.markDeleted(t.id); });
+    History.check('Task Desk (empty task removed)');
+    setTimeout(() => toast(`🧹 ${plural(empty.length, 'empty task')} removed (#${empty.map(t => t.no).join(', #')}) — it is in History if you need it`), 1500);
+  }
   GSheet.bindOwner();
   render();
   checkBackup();

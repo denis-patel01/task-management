@@ -1272,3 +1272,7 @@ body.as-person .iam .ui-select { background: color-mix(in srgb, var(--brand) 11%
   .iam .ui-select { max-width: 160px; padding-left: 32px; }
   .brand { flex-shrink: 0; }
 }
+/* every cell fills the whole row, even when another cell in the row wraps onto 2+ lines */
+.xl tbody td { height: 1px; }
+.xl tbody td > .xc { height: 100%; min-height: 29px; max-height: none; box-sizing: border-box; }
+.xl .xc:focus { min-height: 100%; }

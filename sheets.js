@@ -290,7 +290,16 @@ function xlCommit(cell) {
   const v = xlParse(k, raw);
   if (v === undefined) { toast(XL_HINT[k]); cell.textContent = cell.dataset.orig ?? ''; return false; }
   let t = tasks.find(x => x.id === tr.dataset.id);
-  if (t) editTask(t, k, v);
+  if (t) {
+    const before = t[k];
+    editTask(t, k, v);
+    if ((k === 'title' || k === 'text') && isBlankTask(t)) {   // title and description both cleared → the task is deleted
+      t[k] = before;                                           // so Undo (and History) bring it back with its words
+      removeTask(t);
+      setTimeout(() => { if ($('#excel').contains(document.activeElement)) document.activeElement.blur(); render(); }, 0);
+      return true;
+    }
+  }
   else {
     const f = xlRowFields(tr);
     if (!f) return true;                 // no task text yet — wait for it
