@@ -32,10 +32,10 @@ function activity(from, to) {
   const push = (at, kind, t, text, who) => { if (at >= from && at < to) ev.push({ at, kind, t, text, who }); };
   for (const t of tasks) {
     const owner = t.assignee || me();
-    push(t.createdAt, 'create', t, t.text, owner);
+    push(t.createdAt, 'create', t, taskLabel(t), owner);
     for (const l of t.log || []) {
       const k = l.k || (/→ Completed/.test(l.text) ? 'done' : /→ In Progress/.test(l.text) ? 'start' : '');
-      if (k === 'done' || k === 'start') push(l.at, k, t, t.text, owner);
+      if (k === 'done' || k === 'start') push(l.at, k, t, taskLabel(t), owner);
     }
     for (const st of stepsOf(t)) if (st.doneAt) push(st.doneAt, 'step-done', t, st.text, st.who || me());
     for (const n of t.notes || []) push(n.at, 'note', t, n.text, me());
@@ -78,7 +78,7 @@ const tip = (() => {
 })();
 function taskLine(t, extra = '') {
   return `<div class="mini-task s-${t.status} p-${t.prio}" data-open="${t.id}">
-    <span class="dot"></span><span class="mt-no">#${t.no}</span><span class="mt-text">${esc(t.text.split('\n')[0])}</span>${extra}</div>`;
+    <span class="dot"></span><span class="mt-no">#${t.no}</span><span class="mt-text">${esc(taskLabel(t))}</span>${extra}</div>`;
 }
 function downloadFile(name, text, type = 'text/csv') {
   const a = document.createElement('a');
@@ -90,7 +90,7 @@ function tasksCSV(list) {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const d = ts => ts ? new Date(ts).toLocaleString() : '';
   const head = ['No', 'Task', 'Module', 'Priority', 'Status', 'Steps done', 'Steps total', 'Assigned to', 'People', 'Asked by', 'Created', 'Started', 'Completed', 'Due', 'Planned for'];
-  const rows = list.map(t => { const st = stepsOf(t); return [t.no, t.text, t.module, PRIO_LABEL[t.prio], STATUS_LABEL[t.status], st.filter(x => x.status === 'done').length, st.length,
+  const rows = list.map(t => { const st = stepsOf(t); return [t.no, [t.title, t.text].filter(Boolean).join(' — '), t.module, PRIO_LABEL[t.prio], STATUS_LABEL[t.status], st.filter(x => x.status === 'done').length, st.length,
     t.assignee || me(), peopleOf(t).join(', '), t.who, d(t.createdAt), d(t.startedAt), d(t.completedAt), t.due, t.plan]; });
   return '﻿' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n');
 }
@@ -140,7 +140,7 @@ function renderCalendar() {
     const items = [...pl.map(t => ({ t, c: 'plan' })), ...du.filter(t => !pl.includes(t)).map(t => ({ t, c: 'due' }))];
     cells += `<button class="cal-day ${d.slice(0, 7) !== V.calMonth ? 'other' : ''} ${d === today ? 'today' : ''} ${d === V.calSel ? 'sel' : ''} ${d < today ? 'past' : ''}" data-day="${d}">
       <div class="cd-top"><span class="cd-num">${+d.slice(8)}</span>${j && (j.learned || j.plan) ? `<span class="cd-j" title="Journal written">${ic('bulb')}</span>` : ''}${doneN ? `<span class="cd-done" title="${doneN} completed">${ic('check')}${doneN}</span>` : ''}</div>
-      <div class="cd-items">${items.slice(0, 3).map(({ t, c }) => `<span class="cd-item ${c} p-${t.prio}"><span class="dot"></span>${esc(t.text.split('\n')[0])}</span>`).join('')}
+      <div class="cd-items">${items.slice(0, 3).map(({ t, c }) => `<span class="cd-item ${c} p-${t.prio}"><span class="dot"></span>${esc(taskLabel(t))}</span>`).join('')}
         ${items.length > 3 ? `<span class="cd-more">+${items.length - 3} more</span>` : ''}</div>
       <div class="cd-dots">${items.slice(0, 5).map(({ c }) => `<i class="${c}"></i>`).join('')}${doneN ? '<i class="done"></i>' : ''}</div>
     </button>`;
@@ -180,7 +180,7 @@ function renderCalendar() {
 function feed(evs, withDate) {
   return evs.map(e => `<div class="feed-item ${KIND[e.kind].cls}" data-open="${e.t.id}">
     <span class="fi-ic">${ic(KIND[e.kind].icon)}</span>
-    <div class="fi-body"><div class="fi-text">${e.kind === 'step-done' ? `<b>${esc(e.text)}</b> <span class="muted">in #${e.t.no} ${esc(e.t.text.split('\n')[0].slice(0, 60))}</span>` : e.kind === 'note' ? `${esc(e.text)} <span class="muted">· #${e.t.no}</span>` : `<span class="muted">#${e.t.no}</span> ${esc(e.text.split('\n')[0])}`}</div>
+    <div class="fi-body"><div class="fi-text">${e.kind === 'step-done' ? `<b>${esc(e.text)}</b> <span class="muted">in #${e.t.no} ${esc(taskLabel(e.t).slice(0, 60))}</span>` : e.kind === 'note' ? `${esc(e.text)} <span class="muted">· #${e.t.no}</span>` : `<span class="muted">#${e.t.no}</span> ${esc(e.text.split('\n')[0])}`}</div>
       <div class="fi-meta"><span class="fi-kind">${KIND[e.kind].label}</span>${e.t.module ? ` · ${esc(e.t.module)}` : ''} · ${withDate ? shortDate(e.at) + ' ' : ''}${timeOf(e.at)}</div></div>
     ${avatar(e.who)}</div>`).join('');
 }
@@ -315,12 +315,12 @@ document.addEventListener('click', e => {
 function dailyReport(d) {
   const next = addDays(d, 1), e = jGet(d) || {};
   const evs = activity(dayStart(d), dayStart(next));
-  const line = t => `• #${t.no} ${t.text.split('\n')[0]}${t.module ? ` (${t.module})` : ''}`;
+  const line = t => `• #${t.no} ${taskLabel(t)}${t.module ? ` (${t.module})` : ''}`;
   const uniqT = k => [...new Map(evs.filter(x => x.kind === k).map(x => [x.t.id, x.t])).values()];
   const out = [`📋 Daily report — ${longDate(d)}${me() !== 'Me' ? ` — ${me()}` : ''}`, ''];
   const sec = (title, arr) => { if (arr.length) out.push(title, ...arr, ''); };
   sec('✅ Completed', uniqT('done').map(line));
-  sec('🔧 Steps done', evs.filter(x => x.kind === 'step-done').map(x => `• ${x.text} — #${x.t.no} ${x.t.text.split('\n')[0].slice(0, 50)}${x.who !== me() ? ` (${x.who})` : ''}`));
+  sec('🔧 Steps done', evs.filter(x => x.kind === 'step-done').map(x => `• ${x.text} — #${x.t.no} ${taskLabel(x.t).slice(0, 50)}${x.who !== me() ? ` (${x.who})` : ''}`));
   sec('▶ In progress', tasks.filter(t => t.status === 'progress').map(t => { const s = stepsOf(t); return line(t) + (s.length ? ` — ${s.filter(x => x.status === 'done').length}/${s.length} steps` : ''); }));
   sec('🆕 New requests', uniqT('create').map(t => line(t) + (t.who ? ` — from ${t.who}` : '')));
   if (e.learned) out.push('💡 Learned', e.learned, '');
@@ -509,7 +509,7 @@ function renderReports() {
     fin.length ? `⏱ Average time to finish: ${duration(avg)}` : '', '',
     modRows.length ? 'By module:' : '', ...modRows.map(r => `• ${r.label} — ${r.doneT} completed, ${r.steps} steps, ${r.open} open`), '',
     devRows.length ? 'By developer:' : '', ...devRows.map(r => `• ${r.label} — ${r.steps} steps, ${r.doneT} tasks, ${r.prog} in progress`), '',
-    doneTasks.length ? 'Completed tasks:' : '', ...doneTasks.map(t => `• #${t.no} ${t.text.split('\n')[0]}${t.module ? ` (${t.module})` : ''}`),
+    doneTasks.length ? 'Completed tasks:' : '', ...doneTasks.map(t => `• #${t.no} ${taskLabel(t)}${t.module ? ` (${t.module})` : ''}`),
   ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n').trim(), '📋 Report summary copied');
 }
 document.addEventListener('click', e => {

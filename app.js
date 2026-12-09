@@ -187,11 +187,14 @@ function renderBulk() {
     }).join('')}</ol>`;
 }
 function resetDraft() {
-  $('#qText').value = ''; $('#qWho').value = ''; $('#qDue').value = ''; $('#qModule').value = '';
+  $('#qText').value = ''; $('#qTitle').value = ''; $('#qWho').value = ''; $('#qDue').value = ''; $('#qModule').value = '';
   $('#qText').style.height = '';
   draft = { prio: 'medium', images: [], single: false, over: {} };
   setDraftPrio('medium'); renderDraftThumbs(); renderBulk();
 }
+/** short name of a task: its title, or the first line of its description */
+const taskLabel = t => (t.title || '').trim() || String(t.text || '').split('\n')[0];
+
 function newTask(text, prio, images, i = 0) {
   const t = {
     id: uid(), no: nextNo(), text,
@@ -206,14 +209,15 @@ function newTask(text, prio, images, i = 0) {
   return t;
 }
 function addTask() {
-  const text = $('#qText').value.trim();
-  if (!text && !draft.images.length) { $('#qText').focus(); toast('Type something or paste a screenshot first'); return; }
+  const text = $('#qText').value.trim(), title = $('#qTitle').value.replace(/\s+/g, ' ').trim();
+  if (!text && !title && !draft.images.length) { $('#qTitle').focus(); toast('Type a title or description, or paste a screenshot first'); return; }
   let msg, made;
   if (draft.bulk) {
     made = draft.bulk.map((item, i) => newTask(item, draft.over[i] || draft.prio, i === 0 ? draft.images : [], i));
     msg = `✅ ${made.length} tasks added (#${made[0].no}–#${made[made.length - 1].no})`;
   } else {
-    made = [newTask(text || '(screenshot only — see image)', draft.prio, draft.images)];
+    made = [newTask(text || (title ? '' : '(screenshot only — see image)'), draft.prio, draft.images)];
+    if (title) { made[0].title = title; save(made[0]); }
     msg = `✅ Task #${made[0].no} added`;
   }
   resetDraft();
@@ -225,7 +229,7 @@ function addTask() {
     made.forEach(t => { DB.del(t.id); Sync.markDeleted(t.id); });
     render();
   });
-  $('#qText').focus();
+  $('#qTitle').focus();
 }
 
 /* ---------------- actions ---------------- */
@@ -366,7 +370,7 @@ function applyBulkEdit() {
 }
 
 async function copyText(t) {
-  const txt = `#${t.no} [${PRIO_LABEL[t.prio]}] [${STATUS_LABEL[t.status]}]${t.who ? ' – ' + t.who : ''}\n${t.text}`;
+  const txt = `#${t.no} [${PRIO_LABEL[t.prio]}] [${STATUS_LABEL[t.status]}]${t.who ? ' – ' + t.who : ''}\n${t.title ? t.title + '\n' : ''}${t.text}`;
   await navigator.clipboard.writeText(txt);
   toast('📋 Copied');
 }
@@ -397,17 +401,36 @@ function filtered() {
     if (state.prio && t.prio !== state.prio) return false;
     if (state.module && (t.module || '') !== state.module) return false;
     if (state.person && !peopleOf(t).includes(state.person)) return false;
-    if (q && !(`#${t.no} ${t.text} ${t.who} ${t.module || ''} ${t.assignee || ''} ${stepsOf(t).map(x => x.text + ' ' + (x.who || '')).join(' ')} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
+    if (q && !(`#${t.no} ${t.title || ''} ${t.text} ${t.who} ${t.module || ''} ${t.assignee || ''} ${stepsOf(t).map(x => x.text + ' ' + (x.who || '')).join(' ')} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
     return true;
   });
-  const by = {
-    prio: (a, b) => (a.status === 'done') - (b.status === 'done') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || (a.status === 'progress' ? -1 : 0) - (b.status === 'progress' ? -1 : 0) || a.createdAt - b.createdAt,
-    old: (a, b) => a.createdAt - b.createdAt,
-    new: (a, b) => b.createdAt - a.createdAt,
-    due: (a, b) => (a.due || '9999') .localeCompare(b.due || '9999') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio],
-  }[state.sort];
   if (state.status === 'done' && state.sort === 'prio') return list.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-  return list.sort(by);
+  return list.sort(SORTS[state.sort] || SORTS.prio);
+}
+const posOf = t => (typeof t.pos === 'number' ? t.pos : t.createdAt); // "My order": where you dragged it
+const SORTS = {
+  manual: (a, b) => posOf(a) - posOf(b) || a.createdAt - b.createdAt,
+  prio: (a, b) => (a.status === 'done') - (b.status === 'done') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio] || (a.status === 'progress' ? -1 : 0) - (b.status === 'progress' ? -1 : 0) || a.createdAt - b.createdAt,
+  old: (a, b) => a.createdAt - b.createdAt,
+  new: (a, b) => b.createdAt - a.createdAt,
+  due: (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || PRIO_RANK[a.prio] - PRIO_RANK[b.prio],
+};
+/** switch to "My order", starting from the order you are looking at now (so nothing jumps) */
+function useManualOrder() {
+  if (state.sort === 'manual') return;
+  [...tasks].sort(SORTS[state.sort] || SORTS.prio).forEach((t, i) => { if (t.pos !== i * 1024) { t.pos = i * 1024; save(t); } });
+  setSort('manual');
+  toast('↕️ Sort is now “My order” — your arrangement is saved');
+}
+function setSort(s) {
+  state.sort = s; $('#fSort').value = s;
+  try { localStorage.setItem('sort', s); } catch {}
+}
+/** drop task t between two neighbours (either may be missing) */
+function placeBetween(t, prev, next) {
+  const p = prev ? posOf(prev) : null, n = next ? posOf(next) : null;
+  const pos = p !== null && n !== null ? (p + n) / 2 : p !== null ? p + 1024 : n !== null ? n - 1024 : posOf(t);
+  if (pos !== t.pos) { t.pos = pos; save(t); }
 }
 
 /* ---------------- icons (inline SVG, lucide-style) ---------------- */
@@ -498,7 +521,7 @@ function cardHTML(t) {
       : btn('pending', '', 'undo', 'Reopen');
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
-  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}" data-id="${t.id}" draggable="${pick.on ? 'false' : 'true'}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}" data-id="${t.id}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top">
       <span class="no">#${t.no}</span>
@@ -508,7 +531,8 @@ function cardHTML(t) {
       <span class="spacer"></span>
       <span class="time" title="Created ${fmt(t.createdAt)}">${ic('clock')}${when}</span>
     </div>
-    <div class="text">${esc(t.text)}</div>
+    ${t.title ? `<div class="title">${esc(t.title)}</div>` : ''}
+    ${t.text ? `<div class="text${t.title ? ' desc' : ''}">${esc(t.text)}</div>` : ''}
     ${progress}
     ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}
     <div class="card-foot">
@@ -586,7 +610,7 @@ function renderModal(full) {
   const t = current(); if (!t) return closeModal();
   $('#mId').innerHTML = `Task <b>#${t.no}</b> · created ${fmt(t.createdAt)}`;
   if (full) {
-    $('#mText').value = t.text; $('#mStatus').value = t.status; $('#mPrio').value = t.prio;
+    $('#mTitle').value = t.title || ''; $('#mText').value = t.text; $('#mStatus').value = t.status; $('#mPrio').value = t.prio;
     $('#mWho').value = t.who || ''; $('#mDue').value = t.due || '';
     $('#mModule').value = t.module || ''; $('#mAssignee').value = t.assignee || ''; $('#mPlan').value = t.plan || '';
     $('#mAssignee').placeholder = me();
@@ -953,6 +977,115 @@ function setView(v) {
   localStorage.setItem('view', v);
   render();
 }
+/* ---------------- drag cards to rearrange ----------------
+   Mouse: press on a card and move.  Phone: press and hold ~0.3 s, then move (a quick swipe still scrolls).
+   List view: reorders.  Board view: reorders inside a row, or moves the task to another row (= status). */
+function bindCardDrag() {
+  let d = null;          // the drag in progress
+  let swallowClick = false;
+  const HOLD = 320, MOVE = 6;
+  const containerOf = el => el?.closest('#list, #board .col-body');
+  const startOk = e => !pick.on && !window.VIEW_ONLY && state.page === 'tasks' && (state.view === 'list' || state.view === 'board')
+    && (e.button === 0 || e.pointerType === 'touch') && !e.target.closest('button, a, input, textarea, select, [data-img], .thumb');
+
+  function begin() {
+    const r = d.card.getBoundingClientRect();
+    d.dx = d.x0 - r.left; d.dy = d.y0 - r.top;
+    d.float = d.card.cloneNode(true);
+    d.float.classList.add('drag-float');
+    Object.assign(d.float.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px', animation: 'none' });
+    document.body.append(d.float);
+    d.card.classList.add('drag-src');
+    document.body.classList.add('dragging-card');
+    d.on = true;
+    if (navigator.vibrate && d.touch) navigator.vibrate(12);
+  }
+  function move(x, y) {
+    d.float.style.left = x - d.dx + 'px'; d.float.style.top = y - d.dy + 'px';
+    d.float.style.visibility = 'hidden';
+    const under = document.elementFromPoint(x, y);
+    d.float.style.visibility = '';
+    let box = containerOf(under) || under?.closest('#board .col')?.querySelector('.col-body');
+    if (!box) return;
+    $$('#board .col').forEach(c => c.classList.toggle('over', c.contains(box) && state.view === 'board'));
+    const target = under.closest('.card');
+    if (target && target !== d.card && box.contains(target)) {
+      const r = target.getBoundingClientRect();
+      // list = one column, so up/down decides; board rows run left→right, so left/right decides
+      const before = box.id === 'list' ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
+      if (before ? target.previousElementSibling !== d.card : target.nextElementSibling !== d.card) target[before ? 'before' : 'after'](d.card);
+    } else if (!target && d.card.parentElement !== box) {
+      box.append(d.card);
+    }
+    // scroll the page (and a phone's sideways row) when the card is near an edge
+    const edge = 60;
+    d.vy = y < edge ? -14 : y > innerHeight - edge ? 14 : 0;
+    const br = box.getBoundingClientRect();
+    d.hx = box.scrollWidth > box.clientWidth ? (x < br.left + 40 ? -12 : x > br.right - 40 ? 12 : 0) : 0;
+    d.hbox = box;
+  }
+  function tick() {
+    if (!d?.on) return;
+    if (d.vy) scrollBy(0, d.vy);
+    if (d.hx && d.hbox) d.hbox.scrollLeft += d.hx;
+    d.raf = requestAnimationFrame(tick);
+  }
+  function finish(cancel) {
+    clearTimeout(d.hold);
+    if (d.on) {
+      cancelAnimationFrame(d.raf);
+      d.float.remove();
+      d.card.classList.remove('drag-src');
+      document.body.classList.remove('dragging-card');
+      $$('#board .col').forEach(c => c.classList.remove('over'));
+      swallowClick = true; setTimeout(() => (swallowClick = false), 50);
+      const t = tasks.find(x => x.id === d.card.dataset.id);
+      if (t && !cancel) {
+        const box = d.card.parentElement;
+        const near = el => el && el.classList.contains('card') ? tasks.find(x => x.id === el.dataset.id) : null;
+        const prev = near(d.card.previousElementSibling), next = near(d.card.nextElementSibling);
+        const lane = box.closest('.col')?.dataset.s;
+        const moved = prev?.id !== d.prevId || next?.id !== d.nextId || (lane && lane !== t.status);
+        if (moved) {
+          useManualOrder();
+          placeBetween(t, prev, next);
+          if (lane && lane !== t.status) setStatus(t, lane);
+        }
+      }
+      render();
+    }
+    d = null;
+  }
+
+  document.addEventListener('pointerdown', e => {
+    const card = e.target.closest('#list .card, #board .card');
+    if (!card || d || !startOk(e)) return;
+    d = { card, id: e.pointerId, x0: e.clientX, y0: e.clientY, touch: e.pointerType !== 'mouse', on: false,
+      prevId: card.previousElementSibling?.dataset?.id, nextId: card.nextElementSibling?.dataset?.id };
+    if (d.touch) d.hold = setTimeout(() => { if (d && !d.on) { begin(); move(d.x0, d.y0); tick(); } }, HOLD);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.on) {
+      const far = Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > MOVE;
+      if (d.touch) { if (far) { clearTimeout(d.hold); d = null; } return; } // a swipe = normal scrolling
+      if (!far) return;
+      begin(); tick();
+    }
+    e.preventDefault();
+    move(e.clientX, e.clientY);
+  });
+  // once a phone drag has started, stop the page from scrolling under the finger
+  document.addEventListener('touchmove', e => { if (d?.on) e.preventDefault(); }, { passive: false });
+  document.addEventListener('pointerup', e => { if (d && e.pointerId === d.id) finish(false); });
+  document.addEventListener('pointercancel', e => { if (d && e.pointerId === d.id) finish(!d.on); });
+  document.addEventListener('keydown', e => { if (d?.on && e.key === 'Escape') { e.stopImmediatePropagation(); finish(true); } }, true);
+  document.addEventListener('contextmenu', e => { if (d && e.target.closest('.card')) e.preventDefault(); });
+  document.addEventListener('dragstart', e => { if (e.target.closest?.('#list .card, #board .card')) e.preventDefault(); });
+  // a drag must not also open the task
+  document.addEventListener('click', e => { if (swallowClick && e.target.closest('.card')) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
+
 function bind() {
   $('#nav').onclick = e => { const b = e.target.closest('[data-page]'); if (b) setPage(b.dataset.page); };
   $('#fModule').onchange = e => { state.module = e.target.value; render(); };
@@ -983,6 +1116,7 @@ function bind() {
   };
   $('#quick').addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addTask(); }
+    else if (e.key === 'Enter' && e.target.id === 'qTitle') { e.preventDefault(); $('#qText').focus(); }
   });
 
   // drag & drop images onto the quick box
@@ -1029,7 +1163,8 @@ function bind() {
 
   // toolbar
   $('#fPrio').onchange = e => { state.prio = e.target.value; render(); };
-  $('#fSort').onchange = e => { state.sort = e.target.value; render(); };
+  $('#fSort').onchange = e => { setSort(e.target.value); render(); };
+  try { const s = localStorage.getItem('sort'); if (s && SORTS[s]) setSort(s); } catch {}
   $('#fSearch').oninput = e => { state.q = e.target.value; render(); };
   $('.view-toggle').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
   $('#stats').onclick = e => {
@@ -1070,23 +1205,15 @@ function bind() {
   $('#bApply').onclick = applyBulkEdit;
   $('#bulkModal').addEventListener('click', e => { if (e.target.id === 'bulkModal' || e.target.closest('[data-close]')) $('#bulkModal').hidden = true; });
 
-  // board drag & drop
-  let dragId = null;
-  $('#board').addEventListener('dragstart', e => { const c = e.target.closest('.card'); if (c) { dragId = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; } });
-  $$('#board .col').forEach(col => {
-    col.addEventListener('dragover', e => { if (dragId) { e.preventDefault(); col.classList.add('over'); } });
-    col.addEventListener('dragleave', () => col.classList.remove('over'));
-    col.addEventListener('drop', e => {
-      e.preventDefault(); col.classList.remove('over');
-      const t = tasks.find(x => x.id === dragId); dragId = null;
-      if (t) { setStatus(t, col.dataset.s); render(); }
-    });
-  });
+  // drag cards to rearrange (List + Board; mouse, or long-press on a phone)
+  bindCardDrag();
 
   // modal
   $('#mClose').onclick = closeModal;
   $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
-  $('#mText').onchange = e => { const t = current(); const v = e.target.value.trim(); if (t && v && v !== t.text) { t.text = v; log(t, 'Description edited'); save(t); render(); } };
+  $('#mText').onchange = e => { const t = current(); const v = e.target.value.trim(); if (t && (v || t.title) && v !== t.text) { t.text = v; log(t, 'Description edited'); save(t); render(); } };
+  $('#mTitle').onchange = e => { const t = current(); const v = e.target.value.replace(/\s+/g, ' ').trim(); if (t && v !== (t.title || '') && (v || t.text)) { t.title = v; log(t, v ? `Title: ${v}` : 'Title removed'); save(t); render(); } else if (t) e.target.value = t.title || ''; };
+  $('#mTitle').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#mText').focus(); } };
   $('#mStatus').onchange = e => { setStatus(current(), e.target.value); render(); };
   $('#mPrio').onchange = e => modalField('prio', e.target.value, 'Priority');
   $('#mWho').onchange = e => modalField('who', e.target.value.trim(), 'Asked by');

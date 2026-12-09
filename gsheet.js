@@ -52,12 +52,12 @@ const GSheet = (() => {
     const mark = { done: '✓', progress: '▶', pending: '○' };
     const rows = list.map(t => {
       const st = stepsOf(t), d = st.filter(x => x.status === 'done').length;
-      return [String(t.no), t.text, STATUS_LABEL[t.status], PRIO_LABEL[t.prio], t.module || '', t.who || '', t.assignee || me(),
+      return [String(t.no), t.title || '', t.text, STATUS_LABEL[t.status], PRIO_LABEL[t.prio], t.module || '', t.who || '', t.assignee || me(),
         st.length ? `${d} of ${st.length}` : '', st.map(x => `${mark[x.status] || '○'} ${x.text}${x.who ? ` (${x.who})` : ''}`).join('\n'),
         t.due || '', t.plan || '', when(t.createdAt), when(t.startedAt), when(t.completedAt),
         (t.notes || []).length ? t.notes[t.notes.length - 1].text : '', (t.images || []).length ? String(t.images.length) : '', when(t.updatedAt)];
     });
-    const header = ['No.', 'Task', 'Status', 'Priority', 'Module', 'Asked by', 'Assigned to', 'Steps done', 'Steps', 'Due', 'Planned for',
+    const header = ['No.', 'Title', 'Description', 'Status', 'Priority', 'Module', 'Asked by', 'Assigned to', 'Steps done', 'Steps', 'Due', 'Planned for',
       'Created', 'Started', 'Completed', 'Latest note', 'Screenshots', 'Last updated'];
     const jr = [...journal].filter(e => e.learned || e.plan || e.notes).sort((a, b) => (a.id < b.id ? 1 : -1)).map(e => [e.id, e.learned || '', e.plan || '', e.notes || '']);
     return {

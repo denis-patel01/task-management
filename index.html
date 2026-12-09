@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=23">
 <link rel="stylesheet" href="controls.css?v=19">
 </head>
 <body>
@@ -59,7 +59,10 @@
     <section class="quick" id="quick">
       <div class="quick-head">
         <div class="quick-plus"><i data-ic="plus"></i></div>
-        <textarea id="qText" rows="2" placeholder="What needs to be done? Paste a screenshot (Ctrl+V), type, or paste a numbered list…"></textarea>
+        <div class="quick-fields">
+          <input id="qTitle" class="q-title" type="text" maxlength="120" autocomplete="off" placeholder="Title — a few words, e.g. “Admission dashboard”">
+          <textarea id="qText" rows="2" placeholder="Description — the full details. Paste a screenshot (Ctrl+V), or a numbered list for many tasks…"></textarea>
+        </div>
       </div>
       <div class="thumbs" id="qThumbs"></div>
       <div class="bulk" id="qBulk" hidden></div>
@@ -100,6 +103,7 @@
           <option value="old">Oldest first</option>
           <option value="new">Newest first</option>
           <option value="due">Due date</option>
+          <option value="manual">My order (drag to arrange)</option>
         </select>
         <button class="soft-btn select-btn" id="btnSelect" title="Select several tasks to delete or edit together"><i data-ic="checkSquare"></i><span>Select</span></button>
         <div class="seg view-toggle">
@@ -160,7 +164,8 @@
       <button class="icon-btn danger" id="mDelete" title="Delete task"><i data-ic="trash"></i></button>
       <button class="icon-btn" id="mClose" title="Close (Esc)"><i data-ic="x"></i></button>
     </div>
-    <textarea id="mText" rows="3"></textarea>
+    <input id="mTitle" class="m-title" type="text" maxlength="120" autocomplete="off" placeholder="Add a short title…" aria-label="Title">
+    <textarea id="mText" rows="3" placeholder="Description — the full details" aria-label="Description"></textarea>
     <div class="m-grid">
       <label>Status
         <select id="mStatus">
@@ -247,6 +252,7 @@
       <tr><td><kbd>Alt</kbd> <kbd>1–4</kbd></td><td>Priority: Urgent / High / Medium / Low</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>Close window / stop selecting</td></tr>
+      <tr><td>Drag a card</td><td>Rearrange tasks in your own order (on a phone: press and hold, then move)</td></tr>
       <tr><td><kbd>Shift</kbd> + click</td><td>In Select mode: pick every task between two clicks</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>A</kbd></td><td>In Select mode: select all shown tasks</td></tr>
       <tr><td><kbd>Delete</kbd></td><td>In Select mode: delete the selected tasks</td></tr>
@@ -341,9 +347,9 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="controls.js?v=19"></script>
-<script src="sheets.js?v=19"></script>
-<script src="gsheet.js?v=19"></script>
-<script src="app.js?v=19"></script>
-<script src="views.js?v=19"></script>
+<script src="sheets.js?v=23"></script>
+<script src="gsheet.js?v=23"></script>
+<script src="app.js?v=23"></script>
+<script src="views.js?v=23"></script>
 </body>
 </html>

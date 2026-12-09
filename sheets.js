@@ -37,7 +37,8 @@ function parseDueWord(s) {
 
 /** new task from the Notepad / Excel views; uses the current filters as defaults so it stays visible */
 function sheetCreate(f, i = 0) {
-  const t = quickCreate(f.text, {
+  const t = quickCreate(f.text || '', {
+    title: f.title || '',
     prio: f.prio || 'medium', module: f.module ?? state.module ?? '', who: f.who || '', assignee: f.assignee || '',
     due: f.due || '', plan: state.status === 'today' ? todayStr() : '', createdAt: now() + i,
   });
@@ -53,7 +54,7 @@ function undoCreate(made) {
 function editTask(t, k, v) {
   if (k === 'status') { setStatus(t, v); return; }
   if ((t[k] || '') === v) return;
-  const lbl = { text: 'Text edited', prio: `Priority: ${PRIO_LABEL[t.prio]} → ${PRIO_LABEL[v]}`, module: `Module: ${v || '—'}`,
+  const lbl = { title: `Title: ${v || '—'}`, text: 'Description edited', prio: `Priority: ${PRIO_LABEL[t.prio]} → ${PRIO_LABEL[v]}`, module: `Module: ${v || '—'}`,
     who: `Asked by: ${v || '—'}`, assignee: `Assigned to: ${v || me()}`, due: `Due: ${v || 'none'}` }[k];
   log(t, lbl); t[k] = v; save(t);
 }
@@ -189,7 +190,8 @@ function renderNotepad(list) {
 const XL = { sort: null, pending: false };
 const XL_COLS = [
   { k: 'no', label: 'No.', w: 64, ro: true },
-  { k: 'text', label: 'Task', w: 400 },
+  { k: 'title', label: 'Title', w: 200 },
+  { k: 'text', label: 'Description', w: 360 },
   { k: 'status', label: 'Status', w: 118 },
   { k: 'prio', label: 'Priority', w: 98 },
   { k: 'module', label: 'Module', w: 140 },
@@ -199,7 +201,7 @@ const XL_COLS = [
 ];
 const XL_EDIT = XL_COLS.filter(c => !c.ro).map(c => c.k);
 const XL_BLANK = 6;
-const XL_ALIAS = { text: /^(task|tasks|title|description|item|work|to ?do)$/, status: /^(status|state)$/, prio: /^(priority|prio)$/,
+const XL_ALIAS = { title: /^(title|subject|summary|name|short title)$/, text: /^(task|tasks|description|details|item|work|to ?do)$/, status: /^(status|state)$/, prio: /^(priority|prio)$/,
   module: /^(module|project|area)$/, who: /^(asked by|requested by|requester|who asked|from)$/, assignee: /^(assigned to|assignee|owner|developer|dev)$/, due: /^(due|due date|deadline)$/ };
 const colLetter = i => String.fromCharCode(65 + i);
 
@@ -211,7 +213,7 @@ function xlShow(t, k) {
 }
 /** typed text → stored value; undefined means "not understood" */
 function xlParse(k, raw) {
-  const v = k === 'text' ? String(raw).replace(/\r/g, '').trim() : String(raw).replace(/\s+/g, ' ').trim();
+  const v = k === 'text' || k === 'title' ? String(raw).replace(/\r/g, '').trim() : String(raw).replace(/\s+/g, ' ').trim();
   if (k === 'status') return v ? parseStatusWord(v) ?? undefined : 'pending';
   if (k === 'prio') return v ? parsePrioWord(v) ?? undefined : 'medium';
   if (k === 'due') return parseDueWord(v) ?? undefined;
@@ -222,7 +224,7 @@ const XL_HINT = { status: 'Status can be Pending, In progress or Done (or p / ip
 function xlSorted(list) {
   const S = XL.sort; if (!S) return list;
   const val = {
-    no: t => t.no, text: t => t.text.toLowerCase(), status: t => ({ pending: 0, progress: 1, done: 2 })[t.status], prio: t => PRIO_RANK[t.prio],
+    no: t => t.no, title: t => (t.title || '~').toLowerCase(), text: t => t.text.toLowerCase(), status: t => ({ pending: 0, progress: 1, done: 2 })[t.status], prio: t => PRIO_RANK[t.prio],
     module: t => (t.module || '~').toLowerCase(), who: t => (t.who || '~').toLowerCase(), assignee: t => (t.assignee || '~').toLowerCase(), due: t => t.due || '9999',
   }[S.k];
   return [...list].sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * S.dir);
@@ -308,7 +310,7 @@ function xlCommit(cell) {
 function xlRowFields(tr) {
   const f = {};
   for (const c of $$('.xc', tr)) { const v = xlParse(c.dataset.k, c.innerText); if (v !== undefined) f[c.dataset.k] = v; }
-  return f.text ? f : null;
+  return f.text || f.title ? f : null;
 }
 
 document.addEventListener('focusin', e => {
@@ -392,7 +394,7 @@ document.addEventListener('paste', e => {
       before.push([t, Object.fromEntries(XL_EDIT.map(k => [k, t[k]]))]);
       for (const k of Object.keys(f)) if (f[k] !== (k === 'status' || k === 'prio' ? t[k] : t[k] || '')) { if (k !== 'text' || f[k]) { editTask(t, k, f[k]); n++; } }
       if (n) updated++;
-    } else if (f.text) made.push(sheetCreate(f, made.length));
+    } else if (f.text || f.title) made.push(sheetCreate(f, made.length));
   });
   cell.blur();
   render();

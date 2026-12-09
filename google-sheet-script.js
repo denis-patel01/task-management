@@ -96,7 +96,7 @@ function writeTable_(sh, header, rows, colour) {
   range.setNumberFormat('@').setValues(all).setVerticalAlignment('top');
   sh.getRange(1, 1, 1, header.length).setFontWeight('bold').setBackground('#4f46e5').setFontColor('#ffffff');
   sh.setFrozenRows(1);
-  const wide = { 'Task': 380, 'Steps': 300, 'Learned': 320, 'Plan for tomorrow': 320, 'Notes': 260 };
+  const wide = { 'Task': 380, 'Title': 240, 'Description': 380, 'Steps': 300, 'Learned': 320, 'Plan for tomorrow': 320, 'Notes': 260 };
   header.forEach((h, i) => {
     if (wide[h]) { sh.setColumnWidth(i + 1, wide[h]); if (rows.length) sh.getRange(2, i + 1, rows.length, 1).setWrap(true); }
     else sh.setColumnWidth(i + 1, h.length > 10 ? 130 : 105);
