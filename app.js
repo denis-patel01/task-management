@@ -517,6 +517,8 @@ const ICONS = {
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   party: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98-.7.1-1.22.72-1.22 1.43V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/>',
+  rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
 };
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
@@ -534,6 +536,7 @@ function cardHTML(t) {
   const chips = [
     t.due ? `<span class="chip ${isOverdue(t) ? 'warn' : 'ghost'}">${ic('calendar')}${isOverdue(t) ? 'Overdue · ' : 'Due '}${esc(t.due)}</span>` : '',
     isStale(t) ? `<span class="chip warn" title="Open for more than ${STALE_DAYS} days">${ic('alert')}Waiting ${days}d</span>` : '',
+    t.verify ? `<span class="chip verify" title="Work is built, but going live / online testing is still pending">${ic('rocket')}Deploy & test pending</span>` : '',
     t.notes?.length ? `<span class="chip ghost">${ic('msg')}${t.notes.length}</span>` : '',
   ].join('');
   const module = t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : '';
@@ -546,6 +549,15 @@ function cardHTML(t) {
   const devStack = (steps.length || t.assignee) ? `<span class="devs" title="Working on it: ${esc(devs.join(', '))}">${devs.slice(0, 4).map(avatar).join('')}${devs.length > 4 ? `<span class="avatar more">+${devs.length - 4}</span>` : ''}</span>` : '';
   const thumbs = (t.images || []).slice(0, 4).map((src, i) => `<div class="thumb" data-img="${i}"><img src="${src}" alt="" loading="lazy"></div>`).join('')
     + ((t.images || []).length > 4 ? `<span class="muted">+${t.images.length - 4} more</span>` : '');
+  const notes = (t.notes || []).slice().reverse();
+  const noteBlock = notes.length ? `<div class="card-notes" title="${notes.length} note${notes.length > 1 ? 's' : ''} on this task">
+      <div class="card-notes-head">${ic('msg')}<b>${notes.length === 1 ? 'Note' : notes.length + ' notes & updates'}</b></div>
+      ${notes.slice(0, 3).map(n => `<div class="cnote"><span class="cnote-dot"></span><span class="cnote-txt">${esc(n.text)}</span><span class="cnote-at">${ago(n.at)}</span></div>`).join('')}
+      ${notes.length > 3 ? `<div class="cnote-more">+${notes.length - 3} more — open the task to see all</div>` : ''}
+    </div>` : '';
+  const tools = window.VIEW_ONLY ? '' :
+    `<button class="act only${t.verify ? ' on' : ''}" data-act="flag" title="Mark: built & done, but going live / online testing still pending">${ic('rocket')}</button>` +
+    `<button class="act only" data-act="color" title="Pick a colour theme for this card">${ic('palette')}</button>`;
   const btn = (act, cls, icon, label, title = '') => `<button class="act ${cls}" data-act="${act}" title="${title || label}">${ic(icon)}<span>${label}</span></button>`;
   const acts = t.status === 'pending'
     ? btn('progress', 'start', 'play', 'Start') + btn('done', 'finish', 'check', 'Done')
@@ -554,7 +566,7 @@ function cardHTML(t) {
       : btn('pending', '', 'undo', 'Reopen');
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
-  return `<article class="card p-${t.prio} s-${t.status}${picked ? ' picked' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+  return `<article class="card p-${t.prio} s-${t.status}${t.color ? ' tinted' : ''}${picked ? ' picked' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${t.color ? `--card-tint:${t.color};` : ''}${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top">
       <span class="no">#${t.no}</span>
@@ -567,13 +579,62 @@ function cardHTML(t) {
     ${t.title ? `<div class="title">${esc(t.title)}</div>` : ''}
     ${t.text ? `<div class="text${t.title ? ' desc' : ''}">${esc(t.text)}</div>` : ''}
     ${progress}
+    ${noteBlock}
     ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}
     <div class="card-foot">
       ${t.who ? `<span class="who" title="Asked by">${avatar(t.who)}${esc(t.who)}</span>` : ''}
       ${devStack}
-      <div class="acts">${acts}<button class="act only" data-act="copy" title="Copy text">${ic('copy')}</button></div>
+      <div class="acts">${acts}${tools}<button class="act only" data-act="copy" title="Copy text">${ic('copy')}</button></div>
     </div>
   </article>`;
+}
+
+// Card colour themes — pick one to tell tasks apart at a glance. Colours mix with the
+// surface so they look right in both light and dark mode.
+const CARD_COLORS = [
+  ['#ef4444', 'Red'], ['#f97316', 'Orange'], ['#f59e0b', 'Amber'], ['#22c55e', 'Green'],
+  ['#14b8a6', 'Teal'], ['#3b82f6', 'Blue'], ['#6366f1', 'Indigo'], ['#a855f7', 'Purple'],
+  ['#ec4899', 'Pink'], ['#64748b', 'Slate'],
+];
+let colorMenuEl = null;
+function closeColorMenu() { colorMenuEl?.remove(); colorMenuEl = null; document.removeEventListener('mousedown', onColorOutside, true); }
+function onColorOutside(e) { if (colorMenuEl && !colorMenuEl.contains(e.target)) closeColorMenu(); }
+function setCardColor(t, color) {
+  if ((t.color || '') === (color || '')) return;
+  t.color = color || '';
+  if (!t.color) delete t.color;
+  log(t, color ? `Card colour set` : 'Card colour cleared', 'edit');
+  save(t); render();
+}
+function openColorMenu(t, anchor) {
+  if (colorMenuEl) { closeColorMenu(); return; }
+  const m = document.createElement('div');
+  m.className = 'color-menu';
+  m.innerHTML =
+    `<div class="cm-title">Card colour</div>
+     <div class="cm-grid">
+       ${CARD_COLORS.map(([c, name]) => `<button class="cm-sw${t.color === c ? ' on' : ''}" style="--sw:${c}" data-c="${c}" title="${name}" aria-label="${name}"></button>`).join('')}
+     </div>
+     <div class="cm-row">
+       <label class="cm-custom" title="Pick any colour">${ic('palette')}<span>Custom…</span><input type="color" value="${t.color || '#6366f1'}"></label>
+       <button class="cm-clear" data-c="">${ic('x')}<span>None</span></button>
+     </div>`;
+  document.body.appendChild(m);
+  colorMenuEl = m;
+  const r = anchor.getBoundingClientRect();
+  const w = 232;
+  let left = Math.min(r.left, window.innerWidth - w - 10);
+  let top = r.bottom + 8;
+  if (top + 150 > window.innerHeight) top = Math.max(10, r.top - 160);
+  m.style.left = Math.max(10, left) + 'px';
+  m.style.top = top + 'px';
+  m.addEventListener('click', e => {
+    const sw = e.target.closest('[data-c]'); if (!sw) return;
+    setCardColor(t, sw.dataset.c); closeColorMenu();
+  });
+  m.querySelector('input[type=color]').addEventListener('input', e => { setCardColor(t, e.target.value); });
+  m.querySelector('input[type=color]').addEventListener('change', closeColorMenu);
+  setTimeout(() => document.addEventListener('mousedown', onColorOutside, true), 0);
 }
 
 function renderStats() {
@@ -1260,6 +1321,8 @@ function bind() {
     if (act) {
       e.stopPropagation();
       if (act.dataset.act === 'copy') return copyText(t);
+      if (act.dataset.act === 'color') return openColorMenu(t, act);
+      if (act.dataset.act === 'flag') { t.verify = !t.verify; if (!t.verify) delete t.verify; log(t, t.verify ? 'Flagged: deploy & online test pending' : 'Cleared deploy/test flag', 'edit'); save(t); render(); return; }
       if (window.VIEW_ONLY) return GSheet.markStatus(t, act.dataset.act);   // shared link: a colleague updates their own task
       setStatus(t, act.dataset.act); render();
       if (act.dataset.act === 'done') toast(`🎉 #${t.no} completed`, 'Undo', () => { setStatus(t, 'progress'); render(); });
