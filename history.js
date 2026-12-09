@@ -126,6 +126,7 @@ const History = (() => {
   }
 
   function restore(e) {
+    if (e.mom) return MoM.restore(e);
     if (tasks.some(t => t.id === e.taskId)) { toast(`#${e.no} is already back in your list`); return; }
     const t = copy(e.snap);
     t._sha = null; Sync.unmarkDeleted?.(t.id);

@@ -13,7 +13,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=46">
+<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="mom.css?v=56">
 <link rel="stylesheet" href="controls.css?v=19">
 </head>
 <body>
@@ -31,6 +32,7 @@
     <button data-page="tasks" class="sel"><i data-ic="listChecks"></i><span>Tasks</span></button>
     <button data-page="calendar"><i data-ic="calendar"></i><span>Calendar</span></button>
     <button data-page="journal"><i data-ic="book"></i><span>Journal</span></button>
+    <button data-page="meetings"><i data-ic="meet"></i><span>Meetings</span></button>
     <button data-page="reports"><i data-ic="chart"></i><span>Reports</span></button>
   </nav>
   <div class="top-actions">
@@ -141,6 +143,9 @@
 
   <!-- ======================= CALENDAR PAGE ======================= -->
   <div id="pageCalendar" class="page" hidden></div>
+
+  <!-- ======================= MEETINGS (MoM) PAGE ======================= -->
+  <div id="pageMeetings" class="page" hidden></div>
 
   <!-- ======================= JOURNAL PAGE ======================= -->
   <div id="pageJournal" class="page" hidden></div>
@@ -354,8 +359,9 @@
 <script src="controls.js?v=19"></script>
 <script src="sheets.js?v=45"></script>
 <script src="gsheet.js?v=47"></script>
-<script src="history.js?v=38"></script>
-<script src="app.js?v=46"></script>
-<script src="views.js?v=23"></script>
+<script src="history.js?v=48"></script>
+<script src="app.js?v=48"></script>
+<script src="views.js?v=48"></script>
+<script src="mom.js?v=57"></script>
 </body>
 </html>

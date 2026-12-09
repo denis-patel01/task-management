@@ -105,6 +105,7 @@ function renderPage() {
   if (state.page === 'calendar') renderCalendar();
   else if (state.page === 'journal') renderJournal();
   else if (state.page === 'reports') renderReports();
+  else if (state.page === 'meetings') renderMeetings();
 }
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]');

@@ -13,12 +13,13 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const DB = (() => {
   let db;
   const open = () => new Promise((res, rej) => {
-    const r = indexedDB.open('task-desk', 3);
+    const r = indexedDB.open('task-desk', 4);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('tasks')) d.createObjectStore('tasks', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('journal')) d.createObjectStore('journal', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('activity')) d.createObjectStore('activity', { keyPath: 'id' }); // History log
+      if (!d.objectStoreNames.contains('mom')) d.createObjectStore('mom', { keyPath: 'id' });           // Meetings (MoM)
     };
     r.onsuccess = () => {
       db = r.result;
@@ -697,7 +698,7 @@ function showImage(src) {
 
 /* ---------------- backup ---------------- */
 function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'task-desk', exportedAt: now(), tasks, journal })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'task-desk', exportedAt: now(), tasks, journal, moms })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `task-desk-backup-${todayStr()}.json`;
@@ -727,6 +728,13 @@ async function importData(file) {
       const i = journal.findIndex(x => x.id === e.id);
       if (i < 0) journal.push(e); else if ((e.updatedAt || 0) > (journal[i].updatedAt || 0)) journal[i] = e; else continue;
       await DB.put(e, 'journal');
+    }
+    for (const e of Array.isArray(data.moms) ? data.moms : []) {
+      if (!e.id) continue;
+      delete e._sha; delete e._syncedAt;
+      const i = moms.findIndex(x => x.id === e.id);
+      if (i < 0) moms.push(e); else if ((e.updatedAt || 0) > (moms[i].updatedAt || 0)) moms[i] = e; else continue;
+      await DB.put(e, 'mom');
     }
     History.check('Backup file restore'); render(); Sync.schedule();
     toast(`⬆ Restored: ${added} new, ${updated} updated`);
@@ -786,16 +794,17 @@ const Sync = (() => {
   const COLS = {
     tasks: { get: () => tasks, set: v => { tasks = v; }, label: t => `#${t.no} [${STATUS_LABEL[t.status]}] ${String(t.text).slice(0, 60)}` },
     journal: { get: () => journal, set: v => { journal = v; }, label: e => `journal ${e.id}` },
+    mom: { get: () => moms, set: v => { moms = v; }, label: e => `meeting ${e.title || e.id}` },
   };
 
   async function remoteState() {
-    const res = { tasks: new Map(), journal: new Map(), images: new Set() };
+    const res = { tasks: new Map(), journal: new Map(), mom: new Map(), images: new Set() };
     let tree;
     try { tree = await (await gh(`/repos/${cfg.repo}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`)).json(); }
     catch (e) { if (e.status === 409 || e.status === 404) return res; throw e; } // empty repo
     for (const it of tree.tree || []) {
       if (it.type !== 'blob') continue;
-      const m = it.path.match(/^(tasks|journal)\/(.+)\.json$/);
+      const m = it.path.match(/^(tasks|journal|mom)\/(.+)\.json$/);
       if (m) res[m[1]].set(m[2], it.sha);
       else if (it.path.startsWith('images/')) res.images.add(it.path);
     }
@@ -878,7 +887,7 @@ const Sync = (() => {
         setPend(getPend().filter(x => x !== id));
       }
 
-      for (const col of ['tasks', 'journal']) {
+      for (const col of ['tasks', 'journal', 'mom']) {
         const C = COLS[col], rmap = remote[col];
         // 2. items this device knows about
         for (const t of [...C.get()]) {
@@ -923,7 +932,7 @@ const Sync = (() => {
   function status() {
     const b = $('#btnSync');
     b.classList.remove('ok', 'err');
-    const waiting = cfg ? [...tasks, ...journal].filter(isDirty).length : 0;
+    const waiting = cfg ? [...tasks, ...journal, ...moms].filter(isDirty).length : 0;
     b.classList.toggle('busy', busy);
     const set = (icon, label) => { b.innerHTML = ic(icon) + `<span>${esc(label)}</span>`; };
     if (!cfg) { set('cloudOff', 'Sync off'); b.title = 'Click to sync tasks across your devices'; }
@@ -1003,7 +1012,7 @@ function setPage(p) {
   if (p !== 'tasks') npFlush();
   state.page = p;
   $('#pageTasks').hidden = p !== 'tasks'; $('#pageCalendar').hidden = p !== 'calendar';
-  $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports';
+  $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports'; $('#pageMeetings').hidden = p !== 'meetings';
   $$('#nav button').forEach(b => b.classList.toggle('sel', b.dataset.page === p));
   localStorage.setItem('page', p);
   window.scrollTo({ top: 0 });
@@ -1361,6 +1370,7 @@ function bind() {
     await DB.open();
     tasks = (await DB.all()) || [];
     journal = (await DB.all('journal')) || [];
+    moms = (await DB.all('mom')) || [];
     if (navigator.storage?.persist) navigator.storage.persist(); // ask browser not to auto-clear our data
   } catch (e) {
     toast('Storage not available: ' + e.message);
@@ -1368,6 +1378,7 @@ function bind() {
   paintIcons();
   $('#year').textContent = new Date().getFullYear();
   bind();
+  bindMeetings();
   const v = localStorage.getItem('view'); if (['board', 'notepad', 'excel'].includes(v)) setView(v); else if (v === 'grid') setView('excel');
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
   if (GSheet.viewer) { await GSheet.startViewer(); return; }   // manager link: view-only, data comes from the Google Sheet
