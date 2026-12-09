@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=41">
 <link rel="stylesheet" href="controls.css?v=19">
 </head>
 <body>
@@ -34,6 +34,7 @@
     <button data-page="reports"><i data-ic="chart"></i><span>Reports</span></button>
   </nav>
   <div class="top-actions">
+    <label class="iam" title="Whose tasks to show — pick a person to see only their tasks"><i data-ic="users"></i><select id="whoAmI" aria-label="Show tasks of"><option value="">Everyone</option></select></label>
     <div class="sheet-split" title="Google Sheet copy">
       <button class="hdr-btn" id="btnSheet"><i data-ic="table"></i><span>Sync to Sheet</span></button>
       <button class="hdr-btn icon" id="btnSheetMore" title="Google Sheet settings &amp; manager link"><i data-ic="gear"></i></button>
@@ -42,6 +43,7 @@
     <button class="hdr-btn icon" id="btnExport" title="Download a backup file of all tasks, journal + screenshots"><i data-ic="download"></i></button>
     <button class="hdr-btn icon hide-sm" id="btnImport" title="Restore from a backup file"><i data-ic="upload"></i></button>
     <input type="file" id="importFile" accept=".json" hidden>
+    <button class="hdr-btn icon" id="btnHistory" title="History — every change, delete and sync (only you can see this)"><i data-ic="clock"></i></button>
     <button class="hdr-btn icon" id="btnTheme" title="Switch dark / light"><i data-ic="moon"></i></button>
     <button class="hdr-btn icon hide-sm" id="btnHelp" title="Help & shortcuts"><i data-ic="help"></i></button>
   </div>
@@ -67,19 +69,22 @@
       <div class="thumbs" id="qThumbs"></div>
       <div class="bulk" id="qBulk" hidden></div>
       <div class="quick-row">
-        <div class="who-input"><i data-ic="user"></i><input id="qWho" list="whoList" placeholder="Who asked?" autocomplete="off"></div>
-        <div class="who-input"><i data-ic="folder"></i><input id="qModule" list="moduleList" placeholder="Module / project" autocomplete="off"></div>
-        <div class="prio-pick" id="qPrio">
-          <button data-p="urgent" class="p-urgent" title="Alt+1"><span class="dot"></span>Urgent</button>
-          <button data-p="high" class="p-high" title="Alt+2"><span class="dot"></span>High</button>
-          <button data-p="medium" class="p-medium sel" title="Alt+3"><span class="dot"></span>Medium</button>
-          <button data-p="low" class="p-low" title="Alt+4"><span class="dot"></span>Low</button>
+        <div class="q-props">
+          <label class="q-chip" title="Who asked for this task?"><i data-ic="user"></i><input id="qWho" list="whoList" placeholder="Who asked?" autocomplete="off"></label>
+          <label class="q-chip" title="Module or project"><i data-ic="folder"></i><input id="qModule" list="moduleList" placeholder="Module" autocomplete="off"></label>
+          <label class="q-chip due-input" title="Due date (optional)"><i data-ic="calendar"></i><input type="date" id="qDue"></label>
+          <div class="prio-pick q-prio" id="qPrio" role="radiogroup" aria-label="Priority">
+            <button data-p="urgent" class="p-urgent" title="Urgent · Alt+1"><span class="dot"></span><span class="pl">Urgent</span></button>
+            <button data-p="high" class="p-high" title="High · Alt+2"><span class="dot"></span><span class="pl">High</span></button>
+            <button data-p="medium" class="p-medium sel" title="Medium · Alt+3"><span class="dot"></span><span class="pl">Medium</span></button>
+            <button data-p="low" class="p-low" title="Low · Alt+4"><span class="dot"></span><span class="pl">Low</span></button>
+          </div>
+          <button class="q-chip q-icon" id="qAttach" type="button" title="Attach screenshots (or just paste with Ctrl+V)"><i data-ic="image"></i></button>
+          <input type="file" id="qFile" accept="image/*" multiple hidden>
         </div>
         <div class="quick-end">
-          <label class="due-input" title="Due date (optional)"><i data-ic="calendar"></i><input type="date" id="qDue"></label>
-          <button class="soft-btn" id="qAttach" title="Attach image files"><i data-ic="image"></i><span>Image</span></button>
-          <input type="file" id="qFile" accept="image/*" multiple hidden>
-          <button class="primary" id="qAdd"><i data-ic="plus"></i>Add task <kbd class="kbd-light hide-sm">Ctrl ↵</kbd></button>
+          <span class="q-hint hide-sm"><kbd>Ctrl</kbd><kbd>↵</kbd> to add</span>
+          <button class="primary q-add" id="qAdd"><i data-ic="plus"></i>Add task</button>
         </div>
       </div>
     </section>
@@ -318,7 +323,7 @@
   <div class="modal-box small-box">
     <div class="sheet-handle"></div>
     <div class="modal-head"><b>Sync to Google Sheet</b><div class="spacer"></div><button class="icon-btn" data-close><i data-ic="x"></i></button></div>
-    <p class="muted">One click sends all your tasks to a Google Sheet (one row per task, plus a Journal sheet). <b>Two-way:</b> edit a task’s title, description, status, priority, module, people or dates in the Sheet — or type a new row with No. left empty — and Task Desk brings it back when it opens or syncs. Deleting a row in the Sheet never deletes a task. Your manager opens a link and sees everything <b>view-only</b> — lists, board, calendar and reports. Screenshots are not sent.</p>
+    <p class="muted">One click sends all your tasks to a Google Sheet (one row per task, plus a Journal sheet). <b>Two-way:</b> edit a task’s title, description, status, priority, module, people or dates in the Sheet — or type a new row with No. left empty — and Task Desk brings it back when it opens or syncs. If the same field was changed in both places, the newer change wins. Deleting a row in the Sheet never deletes a task. Your manager opens a link and sees everything <b>view-only</b> — lists, board, calendar and reports. Screenshots are not sent.</p>
     <ol class="steps">
       <li>Create a new Google Sheet: <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a></li>
       <li>In the sheet: <b>Extensions → Apps Script</b>. Delete what is there and paste this script:
@@ -347,9 +352,10 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="controls.js?v=19"></script>
-<script src="sheets.js?v=23"></script>
-<script src="gsheet.js?v=25"></script>
-<script src="app.js?v=23"></script>
+<script src="sheets.js?v=39"></script>
+<script src="gsheet.js?v=37"></script>
+<script src="history.js?v=38"></script>
+<script src="app.js?v=41"></script>
 <script src="views.js?v=23"></script>
 </body>
 </html>

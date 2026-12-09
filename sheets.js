@@ -39,7 +39,7 @@ function parseDueWord(s) {
 function sheetCreate(f, i = 0) {
   const t = quickCreate(f.text || '', {
     title: f.title || '',
-    prio: f.prio || 'medium', module: f.module ?? state.module ?? '', who: f.who || '', assignee: f.assignee || '',
+    prio: f.prio || 'medium', module: f.module ?? state.module ?? '', who: f.who || '', assignee: f.assignee || defaultAssignee(),
     due: f.due || '', plan: state.status === 'today' ? todayStr() : '', createdAt: now() + i,
   });
   if (f.status && f.status !== 'pending') setStatus(t, f.status);
@@ -189,15 +189,15 @@ function renderNotepad(list) {
    ===================================================================== */
 const XL = { sort: null, pending: false };
 const XL_COLS = [
-  { k: 'no', label: 'No.', w: 64, ro: true },
-  { k: 'title', label: 'Title', w: 200 },
-  { k: 'text', label: 'Description', w: 360 },
-  { k: 'status', label: 'Status', w: 118 },
-  { k: 'prio', label: 'Priority', w: 98 },
-  { k: 'module', label: 'Module', w: 140 },
-  { k: 'who', label: 'Asked by', w: 120 },
-  { k: 'assignee', label: 'Assigned to', w: 124 },
-  { k: 'due', label: 'Due', w: 110 },
+  { k: 'no', label: 'No.', w: 64, pct: 5, ro: true },
+  { k: 'title', label: 'Title', w: 200, pct: 17 },
+  { k: 'text', label: 'Description', w: 360, pct: 33 },
+  { k: 'status', label: 'Status', w: 118, pct: 8 },
+  { k: 'prio', label: 'Priority', w: 98, pct: 7 },
+  { k: 'module', label: 'Module', w: 140, pct: 12 },
+  { k: 'who', label: 'Asked by', w: 120, pct: 7 },
+  { k: 'assignee', label: 'Assigned to', w: 124, pct: 7 },
+  { k: 'due', label: 'Due', w: 110, pct: 7 },
 ];
 const XL_EDIT = XL_COLS.filter(c => !c.ro).map(c => c.k);
 const XL_BLANK = 6;
@@ -254,7 +254,7 @@ function renderExcel(list) {
     </div>
     <div class="xl-fx"><span class="xl-ref" id="xlRef">B2</span><span class="xl-fx-i">fx</span><span class="xl-fxv" id="xlFx"></span></div>
     <div class="xl-scroll"><table class="xl">
-      <colgroup><col style="width:44px">${XL_COLS.map(c => `<col style="width:${c.w}px">`).join('')}</colgroup>
+      <colgroup><col class="xl-rowno">${XL_COLS.map(c => `<col style="width:${c.pct}%">`).join('')}</colgroup>
       <thead><tr><th class="xcorner"></th>${XL_COLS.map((c, i) => `<th>${colLetter(i)}</th>`).join('')}</tr></thead>
       <tbody>
         <tr class="xhead"><th class="xrow">1</th>${XL_COLS.map(c => `<td data-sort="${c.k}" title="Click to sort">${c.label}${S?.k === c.k ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</td>`).join('')}</tr>

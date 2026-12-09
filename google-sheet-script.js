@@ -18,6 +18,8 @@
  *     Planned for right in the sheet, or type a new row (leave No. empty). Task Desk brings those edits
  *     back before every sync and when it opens. A hidden "_taskdesk_sent" sheet remembers what was last
  *     sent, so only the cells you really changed are taken. Deleting a row here never deletes a task.
+ *   - Latest edit wins: a hidden "_taskdesk_edits" sheet notes the time of every cell you edit here.
+ *     If the same field was also changed in Task Desk, whichever change is newer is kept.
  *   - The manager link reads that data. Every request must carry the secret key that Task Desk
  *     created on your first sync — without it nothing is returned (and nothing can be written).
  *   - Lost the key or want to cut off old links? Run resetKey() once from the editor (▶ Run),
@@ -26,6 +28,7 @@
 
 const DATA_SHEET = '_taskdesk_data';
 const SENT_SHEET = '_taskdesk_sent';   // copy of the rows as last sent — to spot what was edited in the sheet
+const EDITS_SHEET = '_taskdesk_edits'; // when each cell was edited by hand (filled by onEdit below)
 const EDITABLE = ['Title', 'Description', 'Status', 'Priority', 'Module', 'Asked by', 'Assigned to', 'Due', 'Planned for'];
 const JOURNAL_SHEET = 'Journal';
 const CHUNK = 40000; // a sheet cell holds 50,000 characters at most
@@ -50,6 +53,7 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     writeTable_(firstSheet_(ss), body.sheet.header, body.sheet.rows, true);
     writeSent_(ss, body.sheet.header, body.sheet.rows);
+    resetEdits_(ss);                                   // the sheet now matches Task Desk: start a fresh edit log
     writeTable_(ss.getSheetByName(JOURNAL_SHEET) || ss.insertSheet(JOURNAL_SHEET), body.journalSheet.header, body.journalSheet.rows, false);
     writeData_(ss, JSON.stringify(body.data));
     return out_({ ok: true, v: 2, rows: body.sheet.rows.length, at: new Date().toISOString(), sheetUrl: ss.getUrl() });
@@ -91,7 +95,7 @@ function checkKey_(key, mayClaim) {
 }
 
 function firstSheet_(ss) {
-  const visible = ss.getSheets().filter(s => [DATA_SHEET, SENT_SHEET, JOURNAL_SHEET].indexOf(s.getName()) < 0);
+  const visible = ss.getSheets().filter(s => [DATA_SHEET, SENT_SHEET, EDITS_SHEET, JOURNAL_SHEET].indexOf(s.getName()) < 0);
   return visible[0] || ss.insertSheet('Tasks', 0);
 }
 
@@ -139,21 +143,60 @@ function pull_() {
   if (no < 0 || ono < 0) return { ok: true, v: 2, changes: [], adds: [], baseline: true, note: 'No. column missing' };
   const before = {};
   old.slice(1).forEach(r => { before[String(r[ono]).trim()] = r; });
-  const changes = [], adds = [];
+  const at = {};                                       // "12|Module" → newest time that cell was edited by hand
+  const log = ss.getSheetByName(EDITS_SHEET);
+  if (log && log.getLastRow() > 0) log.getRange(1, 1, log.getLastRow(), 3).getValues().forEach(r => {
+    const k = String(r[0]).trim() + '|' + String(r[1]), t = Number(r[2]) || 0;
+    if (t > (at[k] || 0)) at[k] = t;
+  });
+  const changes = [], adds = [], ignored = [];
   cur.slice(1).forEach(r => {
     const n = String(r[no]).trim(), o = before[n], f = {};
     if (n && o) {
+      const was = {}, when = {};
       EDITABLE.forEach(h => {
         const i = H.indexOf(h), j = OH.indexOf(h);
-        if (i >= 0 && j >= 0 && String(r[i]) !== String(o[j])) f[h] = String(r[i]);
+        if (i >= 0 && j >= 0 && String(r[i]) !== String(o[j])) { f[h] = String(r[i]); was[h] = String(o[j]); if (at[n + '|' + h]) when[h] = at[n + '|' + h]; }
       });
-      if (Object.keys(f).length) changes.push({ no: Number(n), f: f });
+      if (Object.keys(f).length) changes.push({ no: Number(n), f: f, was: was, at: when });
+      H.forEach((h, i) => {                             // edits in columns that only change in Task Desk: report, never lose
+        const j = OH.indexOf(h);
+        if (h && EDITABLE.indexOf(h) < 0 && h !== 'No.' && h !== 'Last updated' && j >= 0 && String(r[i]) !== String(o[j])) ignored.push({ no: Number(n), h: h, v: String(r[i]) });
+      });
     } else if (!n) {
       EDITABLE.forEach(h => { const i = H.indexOf(h); if (i >= 0 && String(r[i]).trim()) f[h] = String(r[i]); });
       if (f['Title'] || f['Description']) adds.push(f);
+      else H.forEach((h, i) => { if (h && String(r[i]).trim()) ignored.push({ no: 0, h: h, v: String(r[i]) }); });
     }
   });
-  return { ok: true, v: 2, changes: changes, adds: adds, baseline: true };
+  return { ok: true, v: 2, changes: changes, adds: adds, ignored: ignored, baseline: true };
+}
+
+/** Runs by itself whenever someone types or pastes in the sheet: notes which task cells were edited, and when. */
+function onEdit(e) {
+  try {
+    const sh = e.range.getSheet(), ss = sh.getParent();
+    const log = ss.getSheetByName(EDITS_SHEET);
+    if (!log || sh.getName() !== firstSheet_(ss).getName()) return;
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(h => String(h).trim());
+    const noC = head.indexOf('No.');
+    if (noC < 0) return;
+    const r0 = e.range.getRow(), c0 = e.range.getColumn(), nr = e.range.getNumRows(), nc = e.range.getNumColumns();
+    const nos = sh.getRange(r0, noC + 1, nr, 1).getDisplayValues();
+    const t = Date.now(), out = [];
+    for (let i = 0; i < nr; i++) {
+      const no = String(nos[i][0]).trim();
+      if (r0 + i < 2 || !no) continue;
+      for (let j = 0; j < nc; j++) { const h = head[c0 - 1 + j]; if (EDITABLE.indexOf(h) >= 0) out.push([no, h, t]); }
+    }
+    if (out.length) log.getRange(log.getLastRow() + 1, 1, out.length, 3).setValues(out);
+  } catch (err) { /* never get in the way of typing */ }
+}
+
+function resetEdits_(ss) {
+  let sh = ss.getSheetByName(EDITS_SHEET);
+  if (!sh) { sh = ss.insertSheet(EDITS_SHEET); sh.hideSheet(); }
+  sh.clear();
 }
 
 function writeSent_(ss, header, rows) {

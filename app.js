@@ -13,11 +13,12 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const DB = (() => {
   let db;
   const open = () => new Promise((res, rej) => {
-    const r = indexedDB.open('task-desk', 2);
+    const r = indexedDB.open('task-desk', 3);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('tasks')) d.createObjectStore('tasks', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('journal')) d.createObjectStore('journal', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('activity')) d.createObjectStore('activity', { keyPath: 'id' }); // History log
     };
     r.onsuccess = () => {
       db = r.result;
@@ -56,9 +57,22 @@ const now = () => Date.now();
 const uid = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nextNo = () => tasks.reduce((m, t) => Math.max(m, t.no || 0), 0) + 1;
 
+/* when each field was last changed in Task Desk (task.ft) — lets "latest edit wins" against the Google Sheet */
+const FT_KEYS = ['title', 'text', 'status', 'prio', 'module', 'who', 'assignee', 'due', 'plan'];
+const ftSeen = new WeakMap();
+const ftVals = t => FT_KEYS.map(k => t[k] || '');
+function ftNote(t) { if (!ftSeen.has(t)) ftSeen.set(t, ftVals(t)); }
+function ftStamp(t) {
+  const before = ftSeen.get(t), cur = ftVals(t);
+  if (before) FT_KEYS.forEach((k, i) => { if (before[i] !== cur[i]) (t.ft ||= {})[k] = now(); });
+  ftSeen.set(t, cur);
+}
+
 function save(task) {
   if (window.VIEW_ONLY) return GSheet.blocked();
+  ftStamp(task);
   task.updatedAt = now();
+  History.check();                 // write the change into History
   DB.put(task).catch(err => toast('Could not save: ' + err.message));
   Sync.schedule();
   GSheet.changed();
@@ -172,7 +186,7 @@ function renderBulk() {
   const parsed = parseBulk($('#qText').value);
   draft.bulk = parsed && !draft.single ? parsed : null;
   const n = draft.bulk?.length || 0;
-  $('#qAdd').innerHTML = ic('plus') + (n ? `Add ${n} tasks` : 'Add task') + '<kbd class="kbd-light hide-sm">Ctrl ↵</kbd>';
+  $('#qAdd').innerHTML = ic('plus') + (n ? `Add ${n} tasks` : 'Add task');
   if (!parsed) { el.hidden = true; draft.single = false; draft.over = {}; return; }
   el.hidden = false;
   if (draft.single) {
@@ -185,6 +199,11 @@ function renderBulk() {
       const p = draft.over[i] || draft.prio;
       return `<li><button class="chip prio p-${p}" data-bi="${i}" title="Click to change priority"><span class="dot"></span>${PRIO_LABEL[p]}</button><span class="bulk-text">${esc(t)}</span></li>`;
     }).join('')}</ol>`;
+}
+/** also refit when code sets .value (e.g. after Add task clears the box) */
+function watchFit(el, fit) {
+  const base = Object.getOwnPropertyDescriptor(el, 'value') || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+  Object.defineProperty(el, 'value', { configurable: true, get() { return base.get.call(this); }, set(v) { base.set.call(this, v); fit(this); } });
 }
 function resetDraft() {
   $('#qText').value = ''; $('#qTitle').value = ''; $('#qWho').value = ''; $('#qDue').value = ''; $('#qModule').value = '';
@@ -199,7 +218,7 @@ function newTask(text, prio, images, i = 0) {
   const t = {
     id: uid(), no: nextNo(), text,
     who: $('#qWho').value.trim(), prio, status: 'pending',
-    module: $('#qModule').value.trim(), assignee: '', steps: [],
+    module: $('#qModule').value.trim(), assignee: defaultAssignee(), steps: [],
     due: $('#qDue').value || '', plan: state.status === 'today' ? todayStr() : '',
     images, notes: [], log: [],
     createdAt: now() + i, // keeps list order
@@ -405,7 +424,8 @@ function filtered() {
     return true;
   });
   if (state.status === 'done' && state.sort === 'prio') return list.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-  return list.sort(SORTS[state.sort] || SORTS.prio);
+  const by = SORTS[state.sort] || SORTS.prio, busy = t => (t.status === 'progress' ? 0 : 1);
+  return list.sort((a, b) => busy(a) - busy(b) || by(a, b));   // tasks being worked on always come first
 }
 const posOf = t => (typeof t.pos === 'number' ? t.pos : t.createdAt); // "My order": where you dragged it
 const SORTS = {
@@ -422,6 +442,15 @@ function useManualOrder() {
   setSort('manual');
   toast('↕️ Sort is now “My order” — your arrangement is saved');
 }
+/** whose tasks are shown (header “I am …” and the toolbar person filter); remembered on this device */
+function setPerson(p) {
+  state.person = p || '';
+  const f = $('#fPerson'); if (f) f.value = state.person;
+  try { localStorage.setItem(window.VIEW_ONLY ? 'iamView' : 'iam', state.person); } catch {}
+}
+/** a new task made while looking at a colleague's tasks is assigned to that colleague */
+const defaultAssignee = () => (state.person && state.person !== me() ? state.person : '');
+
 function setSort(s) {
   state.sort = s; $('#fSort').value = s;
   try { localStorage.setItem('sort', s); } catch {}
@@ -544,26 +573,25 @@ function cardHTML(t) {
 }
 
 function renderStats() {
-  const open = tasks.filter(t => t.status !== 'done');
+  const mine = state.person ? tasks.filter(t => peopleOf(t).includes(state.person)) : tasks;   // “I am …” picked → count only theirs
+  const open = mine.filter(t => t.status !== 'done');
   const urgent = open.filter(t => t.prio === 'urgent').length;
-  const pending = tasks.filter(t => t.status === 'pending').length;
-  const prog = tasks.filter(t => t.status === 'progress').length;
+  const pending = mine.filter(t => t.status === 'pending').length;
+  const prog = mine.filter(t => t.status === 'progress').length;
   const start = new Date(); start.setHours(0, 0, 0, 0);
-  const doneToday = tasks.filter(t => t.status === 'done' && t.completedAt >= start).length;
-  const done = tasks.length - open.length;
-  const myDay = tasks.filter(isMyDay).length;
+  const doneToday = mine.filter(t => t.status === 'done' && t.completedAt >= start).length;
+  const done = mine.length - open.length;
+  const myDay = mine.filter(isMyDay).length;
   // the cards are also the list filter: the one you are looking at is highlighted
   const cur = state.status === 'open' && state.prio === 'urgent' ? 'urgent' : state.status;
   const kpi = (cls, go, icon, n, label, tip) =>
     `<button class="kpi ${cls}${cur === go ? ' on' : ''}" data-go="${go}" title="${tip}" aria-pressed="${cur === go}"><div class="kpi-ic">${ic(icon)}</div><div class="kpi-body"><div class="kpi-num">${n}</div><div class="kpi-lbl">${label}</div></div></button>`;
   $('#stats').innerHTML =
-    kpi('k-open', 'open', 'listChecks', open.length, 'Open', 'Everything not done yet') +
+    kpi('k-open', 'open', 'listChecks', open.length, `Open${prog ? `<span class="sep"> · </span><b class="k-prog">${prog} in progress</b>` : ''}`, `Everything not done yet — ${prog} in progress, ${pending} not started`) +
     kpi('k-myday', 'today', 'target', myDay, 'My Day', 'Tasks you planned for today') +
     kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent', 'Urgent tasks not done yet') +
-    kpi('k-pending', 'pending', 'inbox', pending, 'Pending', 'Not started yet') +
-    kpi('k-progress', 'progress', 'loader', prog, 'In progress', 'Being worked on') +
     kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
-    kpi('k-all', 'all', 'board', tasks.length, 'All', 'Every task, done or not');
+    kpi('k-all', 'all', 'board', mine.length, 'All', 'Every task, done or not');
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
@@ -578,9 +606,20 @@ function renderStats() {
   const fill = (sel, all, list, cur) => { $(sel).innerHTML = `<option value="">${all}</option>` + list.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join(''); };
   fill('#fModule', 'All modules', modules, state.module);
   fill('#fPerson', 'Everyone', devs, state.person);
+  const iam = $('#whoAmI');
+  if (iam) {
+    const narrow = matchMedia('(max-width: 560px)').matches;   // phones: just the name, to fit the header
+    const html = `<option value="">👥 ${narrow ? 'Everyone' : 'Everyone’s tasks'}</option>` + devs.map(n => `<option value="${esc(n)}">${n === 'Me' ? 'Me (set your name…)' : `${narrow ? '' : 'I am '}${esc(n)}`}</option>`).join('')
+      + (window.VIEW_ONLY ? '' : `<option value="__name">✏️ ${me() === 'Me' ? 'Set my name…' : 'Change my name…'}</option>`);
+    if (iam.dataset.html !== html) { iam.innerHTML = html; iam.dataset.html = html; }
+    if (iam.value !== state.person) iam.value = state.person;
+    document.body.classList.toggle('as-person', !!state.person);
+  }
 }
 
 function render() {
+  tasks.forEach(ftNote);
+  History.check();                 // anything changed or removed without save() is recorded too
   renderStats();
   renderPickBar();
   if (state.page !== 'tasks') { if (typeof renderPage === 'function') renderPage(); if (openId) renderModal(); return; }
@@ -687,7 +726,7 @@ async function importData(file) {
       if (i < 0) journal.push(e); else if ((e.updatedAt || 0) > (journal[i].updatedAt || 0)) journal[i] = e; else continue;
       await DB.put(e, 'journal');
     }
-    render(); Sync.schedule();
+    History.check('Backup file restore'); render(); Sync.schedule();
     toast(`⬆ Restored: ${added} new, ${updated} updated`);
   } catch (e) { toast('Restore failed: ' + e.message); }
 }
@@ -869,7 +908,7 @@ const Sync = (() => {
       if (e.status === 409) schedule(3000);
     }
     busy = false;
-    if (changed) render();
+    if (changed) { History.check('Another device (sync)'); render(); }
     status();
     if (again) { again = false; schedule(300); }
   }
@@ -1089,7 +1128,18 @@ function bindCardDrag() {
 function bind() {
   $('#nav').onclick = e => { const b = e.target.closest('[data-page]'); if (b) setPage(b.dataset.page); };
   $('#fModule').onchange = e => { state.module = e.target.value; render(); };
-  $('#fPerson').onchange = e => { state.person = e.target.value; render(); };
+  $('#fPerson').onchange = e => { setPerson(e.target.value); render(); };
+  $('#whoAmI').onchange = e => {
+    if (e.target.value === '__name') {
+      const n = (prompt('Your name (shown as “I am …” and in reports):', me() === 'Me' ? '' : me()) || '').trim();
+      if (n) { const old = me(); localStorage.setItem('me', n); if (state.person === old) setPerson(n); }
+      e.target.value = state.person; render(); return;
+    }
+    setPerson(e.target.value); render();
+    toast(state.person ? `👤 Showing only ${state.person === me() ? 'your' : state.person + '’s'} tasks` : '👥 Showing everyone’s tasks');
+  };
+  try { const p = localStorage.getItem(window.VIEW_ONLY ? 'iamView' : 'iam'); if (p) setPerson(p); } catch {}
+  matchMedia('(max-width: 560px)').addEventListener('change', () => renderStats());
   // quick add
   const q = $('#qText');
   q.addEventListener('focus', () => $('#quick').classList.add('focus'));
@@ -1108,6 +1158,9 @@ function bind() {
   $('#qPrio').onclick = e => { const b = e.target.closest('button'); if (b) setDraftPrio(b.dataset.p); };
   $('#qAdd').onclick = addTask;
   $('#qAttach').onclick = () => $('#qFile').click();
+  // chips grow with what you type (Who asked? / Module)
+  const fit = el => { el.style.width = Math.min(Math.max((el.value || el.placeholder).length, 4) + 1, 26) + 'ch'; };
+  $$('.q-chip input:not([type=hidden])').forEach(el => { fit(el); el.addEventListener('input', () => fit(el)); watchFit(el, fit); });
   $('#qFile').onchange = e => { addDraftImages([...e.target.files]); e.target.value = ''; };
   $('#qThumbs').onclick = e => {
     const rm = e.target.closest('[data-rm]');
@@ -1284,6 +1337,7 @@ function bind() {
   $('#btnImport').onclick = () => $('#importFile').click();
   $('#importFile').onchange = e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; };
   $('#btnHelp').onclick = () => ($('#help').hidden = false);
+  $('#btnHistory').onclick = () => History.open();
   const applyTheme = () => { $('#btnTheme').innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); };
   $('#btnTheme').onclick = () => {
     const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -1314,6 +1368,7 @@ function bind() {
   const v = localStorage.getItem('view'); if (['board', 'notepad', 'excel'].includes(v)) setView(v); else if (v === 'grid') setView('excel');
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
   if (GSheet.viewer) { await GSheet.startViewer(); return; }   // manager link: view-only, data comes from the Google Sheet
+  History.baseline();              // from here on every change is written to History
   GSheet.bindOwner();
   render();
   checkBackup();

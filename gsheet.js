@@ -86,21 +86,42 @@ const GSheet = (() => {
     if (k === 'assignee' && v.toLowerCase() === String(me()).toLowerCase()) return '';
     return v;
   }
-  let skipped = '';
+  let skipped = '', kept = 0;
   const oldScript = e => /reading 'header'|undefined/.test(e.message);
   /** asks the sheet what was edited there and applies it. Returns how many tasks changed / were added. */
   async function pullApply() {
     const res = await call(cfg.id, { action: 'pull', key: cfg.key });
+    const prevCtx = History.ctx; History.ctx = 'Google Sheet';
+    try { return applyPulled(res); } finally { History.ctx = prevCtx; }
+  }
+  function applyPulled(res) {
     if (res.v !== 2) throw new Error("reading 'header'");
     if (cfg.oldScript) { cfg.oldScript = false; persist(); }
     let n = 0, bad = 0;
+    kept = 0;
     for (const c of res.changes || []) {
       const t = tasks.find(x => x.no === c.no); if (!t) continue;
       let hit = false;
       for (const [h, raw] of Object.entries(c.f)) {
         const k = COLS[h]; if (!k) continue;
+        // changed in Task Desk too since the last sync? then the newer change wins
+        const was = c.was ? fromCell(k, c.was[h]) : undefined;
+        if (was !== undefined && (t[k] || '') !== was) {
+          const sheetAt = c.at?.[h] || 0, deskAt = t.ft?.[k] || t.updatedAt || 0;
+          if (sheetAt && deskAt > sheetAt) {
+            kept++;
+            History.add({ kind: 'kept', taskId: t.id, no: t.no, title: taskLabel(t), field: k, value: raw,
+              note: `${h}: the Sheet had “${raw}” but your change in Task Desk was newer, so Task Desk kept “${t[k] || '(empty)'}”` });
+            continue;
+          }
+        }
         const v = fromCell(k, raw);
-        if (v === undefined || (k === 'text' && !v && !t.title) || (k === 'title' && !v && !t.text)) { bad++; continue; }
+        if (v === undefined || (k === 'text' && !v && !t.title) || (k === 'title' && !v && !t.text)) {
+          bad++;
+          History.add({ kind: 'skip', taskId: t.id, no: t.no, title: taskLabel(t), field: k, value: raw,
+            note: `${h}: “${raw || '(empty)'}” typed in the Sheet was not understood, so it was not used (the Sheet gets the Task Desk value back)` });
+          continue;
+        }
         if (k === 'plan') { if ((t.plan || '') !== v) { t.plan = v; log(t, `Planned for: ${v || 'none'}`); save(t); hit = true; } continue; }
         if (k === 'status' ? t.status !== v : (t[k] || '') !== v) { editTask(t, k, v); hit = true; }
       }
@@ -108,14 +129,22 @@ const GSheet = (() => {
     }
     for (const a of res.adds || []) {
       const f = {};
-      for (const [h, raw] of Object.entries(a)) { const k = COLS[h]; if (!k) continue; const v = fromCell(k, raw); if (v === undefined) bad++; else f[k] = v; }
+      for (const [h, raw] of Object.entries(a)) {
+        const k = COLS[h]; if (!k) continue; const v = fromCell(k, raw);
+        if (v === undefined) { bad++; History.add({ kind: 'skip', value: raw, note: `New Sheet row “${a.Title || a.Description || ''}”: ${h} “${raw}” not understood — left out` }); }
+        else f[k] = v;
+      }
       if (!f.text && !f.title) continue;
       const t = sheetCreate(f, n);
       if (f.plan) { t.plan = f.plan; save(t); }
       log(t, '↩ Added in Google Sheet'); n++;
     }
+    for (const g of res.ignored || [])                 // typed in columns Task Desk does not take from the Sheet
+      History.add({ kind: 'skip', no: g.no || null, title: g.no ? taskLabel(tasks.find(x => x.no === g.no) || {}) : '', value: g.v,
+        note: `${g.h}: “${g.v}” was typed in the Sheet, but ${g.no ? 'this column only changes in Task Desk' : 'the row had no Title or Description'} — saved here so it is not lost` });
     if (n) render();
-    skipped = bad ? ` · ⚠️ ${plural(bad, 'Sheet cell')} skipped (unknown status, priority or date — put back as it was)` : '';
+    skipped = (kept ? ` · ${plural(kept, 'newer Task Desk change')} kept over the Sheet` : '')
+      + (bad ? ` · ⚠️ ${plural(bad, 'Sheet cell')} skipped (unknown status, priority or date — put back as it was)` : '');
     return n;
   }
   /** quiet check (on open / when you come back to the tab); sends back right away if something came in */
@@ -126,7 +155,8 @@ const GSheet = (() => {
     try { n = await pullApply(); }
     catch (e) { if (oldScript(e)) { cfg.oldScript = true; persist(); } }
     busy = false; paint();
-    if (n) { toast(`↩ ${plural(n, 'task')} updated from your Google Sheet${skipped}`); push(true); }
+    if (n) toast(`↩ ${plural(n, 'task')} updated from your Google Sheet${skipped}`);
+    if (n || kept) push(true);           // also puts the newer Task Desk value back into the sheet
   }
 
   /* ---------------- owner: Sync to Sheet ---------------- */
@@ -140,12 +170,14 @@ const GSheet = (() => {
       catch (e) { if (!oldScript(e)) throw e; cfg.oldScript = true; }
       const res = await call(cfg.id, { action: 'write', key: cfg.key, ...payload() });
       Object.assign(cfg, { last: now(), rows: res.rows, err: '' });
+      History.add({ kind: 'sheet', src: 'Google Sheet', note: `Synced: ${got ? `${plural(got, 'task')} brought in from the Sheet, then ` : ''}${plural(res.rows, 'task')} sent to the Sheet` });
       if (res.sheetUrl) cfg.sheetUrl = res.sheetUrl;
       persist();
       if (got) toast(`↩ ${plural(got, 'task')} updated from the Sheet · ✅ ${plural(res.rows, 'task')} sent${skipped}`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
       else if (!quiet || skipped) toast(`✅ ${plural(res.rows, 'task')} sent to Google Sheet${skipped}`, cfg.sheetUrl ? 'Open sheet' : null, () => window.open(cfg.sheetUrl, '_blank', 'noopener'));
     } catch (e) {
       cfg.err = e.message; persist();
+      History.add({ kind: 'error', src: 'Google Sheet', note: 'Sync to Sheet failed — nothing was changed in Task Desk. ' + e.message });
       if (!quiet) toast('Sheet sync failed — ' + e.message);
     }
     busy = false; paint();
