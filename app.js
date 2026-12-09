@@ -1008,12 +1008,23 @@ function setStatusTab(s) {
   state.status = s;
   renderStats(); // highlights the card that matches the list
 }
+/* two modules: Tasks (its Overview, Calendar, Journal, Reports) and Meetings */
+const MODULES = { tasks: ['tasks', 'calendar', 'journal', 'reports'], meetings: ['meetings'] };
+const moduleOf = p => Object.keys(MODULES).find(m => MODULES[m].includes(p)) || 'tasks';
+function setModule(mod) {
+  const last = localStorage.getItem('sub-' + mod);
+  setPage(last && MODULES[mod].includes(last) ? last : MODULES[mod][0]);
+}
 function setPage(p) {
   if (p !== 'tasks') npFlush();
   state.page = p;
   $('#pageTasks').hidden = p !== 'tasks'; $('#pageCalendar').hidden = p !== 'calendar';
   $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports'; $('#pageMeetings').hidden = p !== 'meetings';
-  $$('#nav button').forEach(b => b.classList.toggle('sel', b.dataset.page === p));
+  const mod = moduleOf(p);
+  localStorage.setItem('sub-' + mod, p);
+  $$('#modnav button').forEach(b => b.classList.toggle('sel', b.dataset.mod === mod));
+  $$('#subnav button').forEach(b => b.classList.toggle('sel', b.dataset.page === p));
+  $('#subnav').hidden = mod !== 'tasks';
   localStorage.setItem('page', p);
   window.scrollTo({ top: 0 });
   render();
@@ -1137,7 +1148,8 @@ function bindCardDrag() {
 }
 
 function bind() {
-  $('#nav').onclick = e => { const b = e.target.closest('[data-page]'); if (b) setPage(b.dataset.page); };
+  $('#modnav').onclick = e => { const b = e.target.closest('[data-mod]'); if (b) setModule(b.dataset.mod); };
+  $('#subnav').onclick = e => { const b = e.target.closest('[data-page]'); if (b) setPage(b.dataset.page); };
   $('#fModule').onchange = e => { state.module = e.target.value; render(); };
   $('#fPerson').onchange = e => { setPerson(e.target.value); render(); };
   $('#whoAmI').onchange = e => {

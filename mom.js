@@ -220,7 +220,7 @@ function momText(m) {
 
 /* ---------------- render ---------------- */
 function renderMeetings(force) {
-  localStorage.setItem('mmSeen', '1'); $('[data-page="meetings"]')?.classList.remove('nav-new');
+  localStorage.setItem('mmSeen', '1'); $('[data-mod="meetings"]')?.classList.remove('nav-new');
   const root = $('#pageMeetings');
   if (!root) return;
   V.momF ||= 'all';
@@ -514,5 +514,5 @@ function bindMeetings() {
     if (e.target.id === 'mmPaste' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); root.querySelector('[data-mm="organise"]').click(); }
   });
 }
-if (localStorage.getItem('mmSeen')) document.querySelector('[data-page="meetings"]')?.classList.remove('nav-new');
+if (localStorage.getItem('mmSeen')) document.querySelector('[data-mod="meetings"]')?.classList.remove('nav-new');
 window.MoM = { restore: momRestore, parse: parseNotes };

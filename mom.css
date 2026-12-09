@@ -315,7 +315,7 @@ body:has(#pageMeetings:not([hidden])) #fab { display: none !important; }
 }
 
 /* "NEW" badge on the Meetings tab until it is opened once */
-.nav button[data-page="meetings"] { position: relative; }
+.modnav button[data-mod="meetings"], .subnav button[data-page="meetings"] { position: relative; }
 .new-badge { display: none; }
 .nav-new .new-badge { display: inline-block; margin-left: 2px; padding: 2px 6px; border-radius: 99px; font: 800 9.5px var(--font); letter-spacing: .06em; color: #fff;
   background: linear-gradient(135deg, #f43f5e, #a855f7); box-shadow: 0 4px 12px -3px rgba(244, 63, 94, .7); animation: nbPulse 1.8s ease-in-out infinite; }
