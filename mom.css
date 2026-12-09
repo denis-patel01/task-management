@@ -171,7 +171,9 @@ button.mm-tag.sel { color: #fff; background: var(--c, var(--brand)); border-colo
   box-shadow: 0 8px 16px -8px var(--c); }
 .mm-stat-ic .ic { width: 17px; height: 17px; }
 .mm-stat b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
-.mm-stat span:last-child { font-size: 12px; color: var(--muted); font-weight: 600; }
+.mm-stat-name { font-size: 13.5px; font-weight: 800; color: var(--ci); margin-top: 2px; }
+.mm-stat-hint { font-size: 11.5px; color: var(--muted); font-weight: 500; line-height: 1.35; }
+.mm-prog-t span { font-size: 12px; color: var(--muted); font-weight: 600; }
 .mm-stat.prog { flex-direction: row; align-items: center; gap: 12px; cursor: default; --c: var(--t-action); }
 .mm-stat.prog:hover { transform: none; }
 .mm-ring { width: 56px; height: 56px; transform: rotate(-90deg); flex: none; }
@@ -285,7 +287,7 @@ body.viewer [data-page="meetings"] { display: none !important; }
   .mm-stat b { font-size: 22px; }
   .mm-pt { padding: 12px 10px 10px 14px; gap: 10px; }
   .mm-pt-x, .mm-add-owner input, .mm-due:not(.set) { opacity: .7; }
-  .mm-g-hint { display: none; }
+  .mm-stat-hint { display: none; }
   .mm-composer { bottom: 8px; border-radius: 18px; padding: 10px; }
   .mm-c-types { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .mm-c-hint { display: none; }
@@ -311,3 +313,43 @@ body:has(#pageMeetings:not([hidden])) #fab { display: none !important; }
   .mm-composer { bottom: calc(86px + env(safe-area-inset-bottom)); }
   .mm-doc { padding-bottom: 80px; }
 }
+
+/* "NEW" badge on the Meetings tab until it is opened once */
+.nav button[data-page="meetings"] { position: relative; }
+.new-badge { display: none; }
+.nav-new .new-badge { display: inline-block; margin-left: 2px; padding: 2px 6px; border-radius: 99px; font: 800 9.5px var(--font); letter-spacing: .06em; color: #fff;
+  background: linear-gradient(135deg, #f43f5e, #a855f7); box-shadow: 0 4px 12px -3px rgba(244, 63, 94, .7); animation: nbPulse 1.8s ease-in-out infinite; }
+@keyframes nbPulse { 50% { box-shadow: 0 0 0 5px rgba(244, 63, 94, 0); transform: scale(1.06); } }
+@media (max-width: 900px) { .nav-new .new-badge { position: absolute; top: 0; right: 2px; padding: 1px 4px; font-size: 8px; } }
+
+/* plain-words section headings: show the meaning clearly */
+.mm-g-hint { padding: 3px 9px; border-radius: 99px; background: var(--surface-3); }
+.mm-type { text-transform: none; letter-spacing: 0; font-size: 12px; }
+
+/* ---------- Sorted / As I wrote it ---------- */
+.mm-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mm-viewsw { display: flex; gap: 3px; padding: 4px; border-radius: 14px; background: var(--brand-grad); box-shadow: 0 8px 20px -10px rgba(124, 58, 237, .7); }
+.mm-viewsw button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; color: rgba(255, 255, 255, .85); font: 700 13px var(--font); white-space: nowrap; transition: all .15s; }
+.mm-viewsw button .ic { width: 15px; height: 15px; }
+.mm-viewsw button:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+.mm-viewsw button.sel { background: var(--surface); color: var(--brand); box-shadow: var(--shadow-sm); }
+.mm-plain { border-radius: 22px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); overflow: hidden; }
+.mm-plain-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.mm-plain-head > span { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.mm-plain-head .ic { width: 16px; height: 16px; }
+.mm-plain-body { padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 14px; }
+.mm-pl .mm-pt-text { font-size: 15.5px; line-height: 1.7; margin: 0 -8px; padding: 2px 8px; }
+.mm-raw { border-top: 1px dashed var(--border-2); padding: 12px 20px 16px; }
+.mm-raw summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--brand); list-style: none; }
+.mm-raw summary::-webkit-details-marker { display: none; }
+.mm-raw summary .ic { width: 15px; height: 15px; }
+.mm-raw pre { margin: 12px 0 10px; padding: 16px 18px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border);
+  white-space: pre-wrap; word-break: break-word; font: 500 14px/1.65 var(--font); color: var(--text-2); max-height: 420px; overflow: auto; }
+@media (max-width: 560px) {
+  .mm-viewsw { width: 100%; }
+  .mm-viewsw button { flex: 1; justify-content: center; }
+  .mm-plain-body { padding: 14px 16px 18px; }
+  .mm-plain-head .mm-icon span { display: none; }
+}
+@media print { body.mm-printing .mm-bar, body.mm-printing .mm-plain-head button, body.mm-printing .mm-raw { display: none !important; } }

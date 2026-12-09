@@ -9,11 +9,11 @@
  */
 let moms = [];
 
-const MOM_TYPES = {
-  decision: { label: 'Decision', plural: 'Decisions', icon: 'checkCircle', emoji: '✅', hint: 'What was agreed' },
-  action: { label: 'Action item', plural: 'Action items', icon: 'target', emoji: '🎯', hint: 'Who does what' },
-  question: { label: 'Open question', plural: 'Open questions', icon: 'help', emoji: '❓', hint: 'To confirm / follow up' },
-  note: { label: 'Note', plural: 'Notes', icon: 'file', emoji: '📝', hint: 'Context & updates' },
+const MOM_TYPES = {   // plain words, so everyone understands at first look
+  decision: { label: 'Decided', plural: 'Decided', icon: 'checkCircle', emoji: '✅', hint: 'Final — agreed in the meeting' },
+  action: { label: 'To do', plural: 'To do', icon: 'target', emoji: '🎯', hint: 'Work someone has to do' },
+  question: { label: 'To confirm', plural: 'To confirm', icon: 'help', emoji: '❓', hint: 'Not sure yet — ask someone' },
+  note: { label: 'Info', plural: 'Good to know', icon: 'file', emoji: '📝', hint: 'Just for information' },
 };
 const MOM_ORDER = ['decision', 'action', 'question', 'note'];
 const MOM_KINDS = ['Team meeting', 'Client meeting', 'Review', 'Stand-up', 'Planning', 'One-to-one', 'Other'];
@@ -156,7 +156,7 @@ function momCreate(res) {
   if (window.VIEW_ONLY) return GSheet.blocked();
   const m = {
     id: uid(), title: momTitleFor(res || { points: [] }), date: res?.date || todayStr(), time: '', kind: 'Team meeting',
-    attendees: res?.attendees?.length ? res.attendees : (me() !== 'Me' ? [me()] : []), points: res?.points || [], createdAt: now(),
+    attendees: res?.attendees?.length ? res.attendees : (me() !== 'Me' ? [me()] : []), points: res?.points || [], raw: res?.raw || '', createdAt: now(),
   };
   if (!res) m.title = '';
   moms.push(m); momSave(m);
@@ -201,6 +201,7 @@ function momTaskFrom(m, p) {
   momSave(m); render();
   toast(`✅ ${made.length > 1 ? `${made.length} tasks created (${made.map(t => '#' + t.no).join(', ')})` : `Task #${made[0].no} created${made[0].assignee ? ' for ' + made[0].assignee : ''}`}`);
 }
+const momPlain = m => [`${m.title || 'Meeting'} — ${longDate(m.date)}`, '', ...m.points.map(p => p.text)].join('\n\n').replace('\n\n\n\n', '\n\n');
 function momText(m) {
   const lines = [`*${m.title || 'Meeting'}*`, `🗓 ${longDate(m.date)}${m.time ? ' · ' + m.time : ''} · ${m.kind || 'Meeting'}`];
   if (m.attendees?.length) lines.push(`👥 ${m.attendees.join(', ')}`);
@@ -219,6 +220,7 @@ function momText(m) {
 
 /* ---------------- render ---------------- */
 function renderMeetings(force) {
+  localStorage.setItem('mmSeen', '1'); $('[data-page="meetings"]')?.classList.remove('nav-new');
   const root = $('#pageMeetings');
   if (!root) return;
   V.momF ||= 'all';
@@ -264,7 +266,7 @@ function renderMomList() {
       <span class="mm-date"><b>${d.getDate()}</b><span>${d.toLocaleDateString(undefined, { weekday: 'short' })}</span></span>
       <span class="mm-item-body">
         <span class="mm-item-title">${esc(m.title || 'Untitled meeting')}</span>
-        <span class="mm-item-meta">${plural(m.points.length, 'point')}${c.decision ? ` · ${c.decision} decided` : ''}${c.open ? ` · <b class="mm-open">${c.open} open</b>` : acts ? ' · all done ✓' : ''}</span>
+        <span class="mm-item-meta">${plural(m.points.length, 'point')}${c.decision ? ` · ${c.decision} decided` : ''}${c.open ? ` · <b class="mm-open">${c.open} to do</b>` : acts ? ' · all done ✓' : ''}</span>
         ${ppl.length || acts ? `<span class="mm-item-foot"><span class="devs">${ppl.slice(0, 4).map(avatar).join('')}${ppl.length > 4 ? `<span class="avatar more">+${ppl.length - 4}</span>` : ''}</span>
           ${acts ? `<span class="mm-mini"><i style="width:${Math.round(c.doneA / acts * 100)}%"></i></span>` : ''}</span>` : ''}
       </span>
@@ -283,11 +285,11 @@ function renderMomStart() {
       <div class="mm-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="mm-start-ic">${ic('wand')}</div>
       <h2>Turn messy notes into <span class="grad">clear minutes</span></h2>
-      <p>Paste your meeting notes just as you wrote them. Task Desk sorts every line into decisions, action items, open questions and notes — then turns action items into tasks in one click.</p>
+      <p>Paste your meeting notes just as you wrote them. Task Desk sorts every line into <b>Decided</b>, <b>To do</b>, <b>To confirm</b> and <b>Good to know</b> — and turns a “To do” into a task in one click.</p>
       <div class="mm-paste">
         <textarea id="mmPaste" rows="9" placeholder="MoM - 09-Dec-2026&#10;&#10;FALH - Fees by NEFT. No online portal.&#10;FWGS - Need to develop payment gateway for admission fees&#10;Need to confirm with Suruchi Ma'am how the dashboard counts…&#10;Assign some tasks to Anjali and Avneesh"></textarea>
         <div class="mm-paste-foot">
-          <div class="mm-legend">${MOM_ORDER.map(t => `<span class="mm-tag t-${t}">${ic(MOM_TYPES[t].icon)}${MOM_TYPES[t].plural}</span>`).join('')}</div>
+          <div class="mm-legend">${MOM_ORDER.map(t => `<span class="mm-tag t-${t}" title="${MOM_TYPES[t].hint}">${ic(MOM_TYPES[t].icon)}${MOM_TYPES[t].plural}</span>`).join('')}</div>
           <span class="spacer"></span>
           <button class="mm-btn ghost" data-mm="blank">Start blank</button>
           <button class="mm-btn primary" data-mm="organise">${ic('sparkle')}<span>Organise notes</span></button>
@@ -307,25 +309,38 @@ function pointHTML(m, p) {
     <div class="mm-pt-body">
       <div class="mm-pt-text" contenteditable="plaintext-only" spellcheck="true" data-pt-text>${esc(p.text)}</div>
       <div class="mm-pt-meta">
-        <button class="mm-type t-${p.type}" data-pt="type" title="Click to change: Decision → Action → Question → Note">${T.label}</button>
+        <button class="mm-type t-${p.type}" data-pt="type" title="Click to change: Decided → To do → To confirm → Info">${T.label}</button>
         ${(p.topics || []).map(t => `<span class="mm-topic">#${esc(t)}</span>`).join('')}
         ${(p.owners || []).map(o => `<span class="mm-owner">${avatar(o)}<span>${esc(o)}</span><button data-pt="unowner" data-name="${esc(o)}" title="Remove">${ic('x')}</button></span>`).join('')}
         ${ts.map(t => `<button class="mm-task s-${t.status}" data-open="${t.id}" title="Open task #${t.no}">${ic(STATUS_ICON[t.status])}#${t.no} · ${esc(t.assignee || 'Unassigned')} · ${STATUS_LABEL[t.status]}</button>`).join('')}
         ${p.type === 'action' && !ts.length ? `<button class="mm-mk" data-pt="task" title="Create a task${(p.owners || []).length > 1 ? ' for each owner' : ''}">${ic('arrowUpRight')}<span>Make ${(p.owners || []).length > 1 ? (p.owners.length + ' tasks') : 'task'}</span></button>` : ''}
-        ${p.type !== 'note' ? `<span class="mm-add-owner"><input list="mmPeople" data-pt="owner" placeholder="${p.type === 'question' ? '+ Ask whom' : '+ Owner'}" autocomplete="off"></span>` : ''}
+        ${p.type !== 'note' ? `<span class="mm-add-owner"><input list="mmPeople" data-pt="owner" placeholder="${p.type === 'question' ? '+ Ask whom' : '+ Who will do it'}" autocomplete="off"></span>` : ''}
         ${canDue ? `<span class="mm-due${p.due ? ' set' : ''}"><input type="date" data-pt="due" value="${p.due || ''}" placeholder="+ Due date"></span>` : ''}
       </div>
     </div>
     <button class="mm-pt-x" data-pt="del" title="Remove this point (kept in History)">${ic('trash')}</button>
   </div>`;
 }
+/** "As I wrote it": the points as plain text, in the order they were written (still editable) */
+function plainHTML(m) {
+  return `<section class="mm-plain">
+    <div class="mm-plain-head"><span>${ic('file')}Plain notes · ${plural(m.points.length, 'point')}, in the order you wrote them</span>
+      <button class="mm-icon" data-mm="copyplain" title="Copy this plain text">${ic('copy')}<span>Copy text</span></button></div>
+    <div class="mm-plain-body">
+      ${m.points.map(p => `<div class="mm-pl" data-pid="${p.id}"><div class="mm-pt-text" contenteditable="plaintext-only" spellcheck="true" data-pt-text>${esc(p.text)}</div></div>`).join('')
+        || '<div class="muted">Nothing written yet — type below.</div>'}
+    </div>
+    ${m.raw ? `<details class="mm-raw"><summary>${ic('eye')}Show the exact text I pasted</summary><pre>${esc(m.raw)}</pre>
+      <button class="mm-icon" data-mm="copyraw">${ic('copy')}<span>Copy</span></button></details>` : ''}
+  </section>`;
+}
 function renderMomMain() {
   const m = momCur();
   if (V.momNew || !m) return renderMomStart();
-  const c = momCounts(m), acts = c.open + c.doneA, f = V.momF;
+  const c = momCounts(m), acts = c.open + c.doneA, f = V.momF, plainV = localStorage.getItem('mmView') === 'plain';
   const groups = (f === 'all' ? MOM_ORDER : [f]).map(ty => {
     const ps = m.points.filter(p => p.type === ty);
-    if (!ps.length) return f === 'all' ? '' : `<div class="mm-empty-g">${ic(MOM_TYPES[ty].icon)}No ${MOM_TYPES[ty].plural.toLowerCase()} yet — add one below.</div>`;
+    if (!ps.length) return f === 'all' ? '' : `<div class="mm-empty-g">${ic(MOM_TYPES[ty].icon)}Nothing in “${MOM_TYPES[ty].plural}” yet — add one below.</div>`;
     return `<section class="mm-group t-${ty}"><h3><span class="mm-g-ic">${ic(MOM_TYPES[ty].icon)}</span>${MOM_TYPES[ty].plural}<span class="mm-g-n">${ps.length}</span><span class="mm-g-hint">${MOM_TYPES[ty].hint}</span></h3>
       ${ps.map(p => pointHTML(m, p)).join('')}</section>`;
   }).join('');
@@ -356,22 +371,28 @@ function renderMomMain() {
 
     <section class="mm-stats">
       ${MOM_ORDER.map(ty => `<button class="mm-stat t-${ty}${f === ty ? ' sel' : ''}" data-mm-f="${ty}">
-        <span class="mm-stat-ic">${ic(MOM_TYPES[ty].icon)}</span><b>${c[ty]}</b><span>${MOM_TYPES[ty].plural}</span></button>`).join('')}
+        <span class="mm-stat-ic">${ic(MOM_TYPES[ty].icon)}</span><b>${c[ty]}</b><span class="mm-stat-name">${MOM_TYPES[ty].plural}</span><span class="mm-stat-hint">${MOM_TYPES[ty].hint}</span></button>`).join('')}
       <div class="mm-stat prog" title="Action items done">
         ${ring(c.doneA, acts)}<span class="mm-ring-n">${acts ? Math.round(c.doneA / acts * 100) + '%' : '—'}</span>
-        <span class="mm-prog-t"><b>${c.doneA}/${acts}</b><span>actions done</span></span>
+        <span class="mm-prog-t"><b>${c.doneA}/${acts}</b><span>to-dos done</span></span>
       </div>
     </section>
 
-    <div class="mm-filter">
-      ${['all', ...MOM_ORDER].map(k => `<button class="${f === k ? 'sel' : ''}" data-mm-f="${k}">${k === 'all' ? 'Everything' : MOM_TYPES[k].plural}</button>`).join('')}
+    <div class="mm-bar">
+      <div class="mm-viewsw" role="tablist" aria-label="How to show the points">
+        <button class="${plainV ? '' : 'sel'}" data-mm-v="sorted" title="Grouped into Decided / To do / To confirm / Good to know">${ic('board')}<span>Sorted</span></button>
+        <button class="${plainV ? 'sel' : ''}" data-mm-v="plain" title="Plain text, in the order you wrote it">${ic('file')}<span>As I wrote it</span></button>
+      </div>
+      ${plainV ? '' : `<div class="mm-filter">
+        ${['all', ...MOM_ORDER].map(k => `<button class="${f === k ? 'sel' : ''}" data-mm-f="${k}">${k === 'all' ? 'All' : MOM_TYPES[k].plural}</button>`).join('')}
+      </div>`}
     </div>
 
-    <div class="mm-points" id="mmPoints">${groups || `<div class="mm-empty-g big">${ic('sparkle')}<b>No points yet</b>Type below, or paste your notes — each line is sorted automatically.</div>`}</div>
+    ${plainV ? plainHTML(m) : `<div class="mm-points" id="mmPoints">${groups || `<div class="mm-empty-g big">${ic('sparkle')}<b>No points yet</b>Type below, or paste your notes — each line is sorted automatically.</div>`}</div>`}
 
     <footer class="mm-composer">
-      <div class="mm-c-types">${MOM_ORDER.map(t => `<button class="mm-tag t-${t}${(V.momT || 'auto') === t ? ' sel' : ''}" data-mm-t="${t}">${ic(MOM_TYPES[t].icon)}${MOM_TYPES[t].label}</button>`).join('')}
-        <button class="mm-tag auto${(V.momT || 'auto') === 'auto' ? ' sel' : ''}" data-mm-t="auto" title="Detect the type from the words">${ic('sparkle')}Auto</button></div>
+      <div class="mm-c-types">${MOM_ORDER.map(t => `<button class="mm-tag t-${t}${(V.momT || 'auto') === t ? ' sel' : ''}" data-mm-t="${t}" title="${MOM_TYPES[t].hint}">${ic(MOM_TYPES[t].icon)}${MOM_TYPES[t].label}</button>`).join('')}
+        <button class="mm-tag auto${(V.momT || 'auto') === 'auto' ? ' sel' : ''}" data-mm-t="auto" title="Task Desk picks the right section from your words">${ic('sparkle')}Auto-pick</button></div>
       <div class="mm-c-row">
         <textarea id="mmAdd" rows="1" placeholder="Add a point, or paste many lines…"></textarea>
         <button class="mm-btn primary" data-mm="add" title="Add (Enter)">${ic('plus')}<span>Add</span></button>
@@ -399,7 +420,7 @@ function momAddPoints(m, raw) {
   renderMeetings(true);
   $('#mmPoints [data-pid="' + res.points.at(-1).id + '"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (res.points.length > 1) {
-    const by = MOM_ORDER.map(t => [t, res.points.filter(p => p.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${n === 1 ? MOM_TYPES[t].label.toLowerCase() : MOM_TYPES[t].plural.toLowerCase()}`);
+    const by = MOM_ORDER.map(t => [t, res.points.filter(p => p.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${MOM_TYPES[t].label.toLowerCase()}`);
     toast(`✨ ${res.points.length} points sorted: ${by.join(', ')}`);
   }
 }
@@ -408,8 +429,9 @@ let momTimer;
 function bindMeetings() {
   const root = $('#pageMeetings');
   root.addEventListener('click', e => {
-    const b = e.target.closest('[data-mm], [data-mm-open], [data-mm-f], [data-mm-t], [data-pt]');
+    const b = e.target.closest('[data-mm], [data-mm-open], [data-mm-f], [data-mm-t], [data-mm-v], [data-pt]');
     if (!b) return;
+    if (b.dataset.mmV) { localStorage.setItem('mmView', b.dataset.mmV); return renderMomMain(); }
     if (b.dataset.mmOpen) { V.momId = b.dataset.mmOpen; V.momNew = false; renderMeetings(); if (innerWidth < 900) $('#mmMain').scrollIntoView({ behavior: 'smooth' }); return; }
     if (b.dataset.mmF) { V.momF = V.momF === b.dataset.mmF && b.classList.contains('mm-stat') ? 'all' : b.dataset.mmF; return renderMomMain(); }
     if (b.dataset.mmT) { V.momT = b.dataset.mmT; $$('.mm-c-types .mm-tag').forEach(x => x.classList.toggle('sel', x === b)); $('#mmAdd').focus(); return; }
@@ -421,12 +443,15 @@ function bindMeetings() {
       const raw = $('#mmPaste').value.trim();
       if (!raw) { $('#mmPaste').focus(); return toast('Paste or type your meeting notes first'); }
       const res = parseNotes(raw);
+      res.raw = raw;
       const nm = momCreate(res); renderMeetings();
       const c = momCounts(nm);
-      return toast(`✨ Organised ${plural(nm.points.length, 'point')}: ${[plural(c.decision, 'decision'), plural(c.action, 'action'), plural(c.question, 'question'), plural(c.note, 'note')].join(' · ')}`);
+      return toast(`✨ Organised ${plural(nm.points.length, 'point')}: ${[`${c.decision} decided`, `${c.action} to do`, `${c.question} to confirm`, `${c.note} info`].join(' · ')}`);
     }
     if (!m) return;
-    if (a === 'copy') return copyOut(momText(m), '📋 Minutes copied — paste them in WhatsApp or email');
+    if (a === 'copy') return copyOut(localStorage.getItem('mmView') === 'plain' ? momPlain(m) : momText(m), '📋 Minutes copied — paste them in WhatsApp or email');
+    if (a === 'copyplain') return copyOut(momPlain(m), '📋 Plain notes copied');
+    if (a === 'copyraw') return copyOut(m.raw, '📋 Original text copied');
     if (a === 'print') { document.body.classList.add('mm-printing'); setTimeout(() => { print(); document.body.classList.remove('mm-printing'); }, 50); return; }
     if (a === 'delete') return momDelete(m);
     if (a === 'unattend') { m.attendees = m.attendees.filter(n => n !== b.dataset.name); momSave(m); return renderMeetings(); }
@@ -489,4 +514,5 @@ function bindMeetings() {
     if (e.target.id === 'mmPaste' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); root.querySelector('[data-mm="organise"]').click(); }
   });
 }
+if (localStorage.getItem('mmSeen')) document.querySelector('[data-page="meetings"]')?.classList.remove('nav-new');
 window.MoM = { restore: momRestore, parse: parseNotes };
