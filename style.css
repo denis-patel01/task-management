@@ -409,8 +409,15 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .m-title > i { color: var(--brand); }
 .note-add { display: flex; gap: 8px; margin-bottom: 10px; }
 .note-add input { flex: 1; }
-.note { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; white-space: pre-wrap; }
-.note .muted { display: block; font-size: 11.5px; margin-bottom: 2px; }
+.note { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; }
+.note-top { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.note-top .muted { font-size: 11.5px; }
+.note-text { white-space: pre-wrap; }
+.note-acts { margin-left: auto; display: inline-flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+.note:hover .note-acts, .note:focus-within .note-acts { opacity: 1; }
+@media (hover: none) { .note-acts { opacity: 1; } }
+.note-edit { width: 100%; resize: vertical; margin-top: 2px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.note-edit:focus { border-color: color-mix(in srgb, var(--brand) 50%, transparent); outline: none; }
 .timeline { position: relative; padding-left: 18px; font-size: 12.5px; color: var(--text-2); }
 .timeline::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: var(--border-2); border-radius: 2px; }
 .timeline div { position: relative; padding: 3px 0; }

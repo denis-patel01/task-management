@@ -53,6 +53,7 @@ const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', vi
 const me = () => window.VIEW_OWNER || localStorage.getItem('me') || 'Me';
 let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
+let noteEdit = null; // index of the note being edited inline in the open task, or null
 
 const now = () => Date.now();
 const uid = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -706,8 +707,8 @@ function render() {
 }
 
 /* ---------------- modal ---------------- */
-function openModal(id) { openId = id; $('#modal').hidden = false; renderModal(true); }
-function closeModal() { openId = null; $('#modal').hidden = true; render(); }
+function openModal(id) { openId = id; noteEdit = null; $('#modal').hidden = false; renderModal(true); }
+function closeModal() { openId = null; noteEdit = null; $('#modal').hidden = true; render(); }
 function current() { return tasks.find(t => t.id === openId); }
 function renderModal(full) {
   const t = current(); if (!t) return closeModal();
@@ -739,7 +740,15 @@ function renderModal(full) {
   $('#mThumbs').innerHTML = (t.images || []).map((src, i) =>
     `<div class="thumb" data-img="${i}"><img src="${src}" alt=""><button class="x" data-rm="${i}" title="Remove">✕</button></div>`).join('')
     || '<span class="muted">No screenshots</span>';
-  $('#mNotes').innerHTML = (t.notes || []).slice().reverse().map(n => `<div class="note"><span class="muted">${fmt(n.at)}</span>${esc(n.text)}</div>`).join('');
+  $('#mNotes').innerHTML = (t.notes || []).map((n, i) => `<div class="note" data-ni="${i}">
+      <div class="note-top"><span class="muted">${fmt(n.at)}${n.editedAt ? ' · edited' : ''}</span>
+        <span class="note-acts">${noteEdit === i
+          ? `<button class="icon-btn sm" data-note="save" title="Save note">${ic('check')}</button><button class="icon-btn sm" data-note="cancel" title="Cancel">${ic('x')}</button>`
+          : `<button class="icon-btn sm" data-note="edit" title="Edit note">${ic('edit')}</button><button class="icon-btn sm" data-note="del" title="Delete note">${ic('trash')}</button>`}</span></div>
+      ${noteEdit === i
+        ? `<textarea class="note-edit" rows="2" aria-label="Edit note">${esc(n.text)}</textarea>`
+        : `<div class="note-text">${esc(n.text)}</div>`}
+    </div>`).reverse().join('');
   $('#mLog').innerHTML = (t.log || []).slice().reverse().map(l => `<div><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
 }
 function modalField(key, val, label) {
@@ -1413,6 +1422,31 @@ function bind() {
   };
   $('#mNoteAdd').onclick = addNote;
   $('#mNote').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addNote(); } });
+  $('#mNotes').addEventListener('click', e => {
+    const b = e.target.closest('[data-note]'); if (!b) return;
+    const row = b.closest('.note'); const i = +row.dataset.ni;
+    const t = current(); const n = t.notes?.[i]; if (!n) return;
+    const act = b.dataset.note;
+    if (act === 'edit') {
+      noteEdit = i; render();
+      const ta = $('#mNotes').querySelector('.note-edit');
+      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    } else if (act === 'cancel') {
+      noteEdit = null; render();
+    } else if (act === 'save') {
+      const v = row.querySelector('.note-edit').value.trim();
+      if (!v) { if (confirm('Note is empty — delete it?')) { t.notes.splice(i, 1); log(t, `Note deleted: ${n.text}`); save(t); } noteEdit = null; render(); return; }
+      if (v !== n.text) { log(t, `Note edited: ${n.text} → ${v}`); n.text = v; n.editedAt = now(); save(t); }
+      noteEdit = null; render();
+    } else if (act === 'del') {
+      if (confirm('Delete this note?')) { t.notes.splice(i, 1); log(t, `Note deleted: ${n.text}`); save(t); noteEdit = null; render(); }
+    }
+  });
+  $('#mNotes').addEventListener('keydown', e => {
+    if (!e.target.classList.contains('note-edit')) return;
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.closest('.note').querySelector('[data-note="save"]').click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); noteEdit = null; render(); }
+  });
 
   // lightbox
   $('#lbClose').onclick = () => ($('#lightbox').hidden = true);
