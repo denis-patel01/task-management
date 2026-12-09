@@ -332,8 +332,21 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .time svg { width: 13px; height: 13px; }
 .card .text { font-size: 15px; font-weight: 600; color: var(--text); white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; letter-spacing: -.1px; }
 .card .thumbs { margin-top: 10px; }
-.card-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.who { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.card-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.roles { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.prole { display: inline-flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 12px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface-2); }
+.prole-k { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; color: var(--text-2); line-height: 1; }
+.prole-k svg { width: 12px; height: 12px; }
+.prole-v { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text); line-height: 1; }
+.prole-v .avatar { width: 22px; height: 22px; font-size: 9.5px; }
+.pname { white-space: nowrap; }
+.pmore { font-size: 11px; font-weight: 800; color: var(--text-2); background: var(--surface-3); border-radius: 999px; padding: 2px 7px; }
+.prole-ask { background: color-mix(in srgb, #6366f1 8%, var(--surface-2)); border-color: color-mix(in srgb, #6366f1 24%, var(--border)); }
+.prole-ask .prole-k { color: #5b55e0; }
+.prole-do { background: color-mix(in srgb, #10b981 9%, var(--surface-2)); border-color: color-mix(in srgb, #10b981 24%, var(--border)); }
+.prole-do .prole-k { color: #059669; }
+[data-theme="dark"] .prole-ask .prole-k { color: #a5b4fc; }
+[data-theme="dark"] .prole-do .prole-k { color: #34d399; }
 .avatar {
   width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #fff;
   background: linear-gradient(135deg, hsl(var(--h) 75% 60%), hsl(calc(var(--h) + 40) 70% 50%));

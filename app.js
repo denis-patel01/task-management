@@ -547,7 +547,16 @@ function cardHTML(t) {
       <div class="progress"><span style="width:${Math.round(sDone / steps.length * 100)}%"></span></div>
       <span class="muted">${ic('listChecks')}${sDone}/${steps.length} steps</span></div>` : '';
   const devs = peopleOf(t);
-  const devStack = (steps.length || t.assignee) ? `<span class="devs" title="Working on it: ${esc(devs.join(', '))}">${devs.slice(0, 4).map(avatar).join('')}${devs.length > 4 ? `<span class="avatar more">+${devs.length - 4}</span>` : ''}</span>` : '';
+  const lead = devs[0] || '';
+  const extra = Math.max(0, devs.length - 1);
+  const assignedRole = (steps.length || t.assignee) ? `<span class="prole prole-do" title="Working on this task: ${esc(devs.join(', '))}">
+      <span class="prole-k">${ic('user')}<span>Assigned to</span></span>
+      <span class="prole-v">${avatar(lead)}<span class="pname">${esc(lead)}</span>${extra ? `<span class="pmore" title="Also: ${esc(devs.slice(1).join(', '))}">+${extra}</span>` : ''}</span>
+    </span>` : '';
+  const askedRole = t.who ? `<span class="prole prole-ask" title="This person asked for the task">
+      <span class="prole-k">${ic('inbox')}<span>Requested by</span></span>
+      <span class="prole-v">${avatar(t.who)}<span class="pname">${esc(t.who)}</span></span>
+    </span>` : '';
   const thumbs = (t.images || []).slice(0, 4).map((src, i) => `<div class="thumb" data-img="${i}"><img src="${src}" alt="" loading="lazy"></div>`).join('')
     + ((t.images || []).length > 4 ? `<span class="muted">+${t.images.length - 4} more</span>` : '');
   const notes = (t.notes || []).slice().reverse();
@@ -583,8 +592,7 @@ function cardHTML(t) {
     ${noteBlock}
     ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ''}
     <div class="card-foot">
-      ${t.who ? `<span class="who" title="Asked by">${avatar(t.who)}${esc(t.who)}</span>` : ''}
-      ${devStack}
+      <div class="roles">${askedRole}${assignedRole}</div>
       <div class="acts">${acts}${tools}<button class="act only" data-act="copy" title="Copy text">${ic('copy')}</button></div>
     </div>
   </article>`;
