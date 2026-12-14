@@ -8,7 +8,24 @@ const SR = {
   person: null,                                       // null = follow the person picked at the top-right
   module: '', prio: '', q: '',
   days: 14,                                           // how many work-log days are shown ("Show older days" adds more)
+  open: {},                                           // folded sections the user opened/closed: key → true/false
 };
+/* "Pending" sounds late; on this page queued work is called "Up next" */
+const SR_LABEL = { pending: 'Up next', progress: 'In progress', done: 'Completed' };
+const OPEN_DAYS = 3;                                  // the newest days start open, older ones folded
+const isOpen = (key, dflt) => (key in SR.open ? SR.open[key] : dflt);
+/* one foldable section: <details> remembers its state across re-draws (filters, search…) */
+const fold = (col, key, dflt, head, body, cls = '') =>
+  `<details class="sr-acc ${cls}" data-col="${col}" data-key="${key}" ${isOpen(key, dflt) ? 'open' : ''}><summary>${ic('right')}${head}</summary>${body}</details>`;
+const foldBtn = col => `<button class="soft-btn small sr-foldall no-print" data-foldall="${col}"></button>`;
+function syncFoldBtns() {   // "Collapse all" while anything is open, else "Expand all"
+  $$('[data-foldall]').forEach(b => {
+    const anyOpen = $$(`.sr-acc[data-col="${b.dataset.foldall}"]`).some(d => d.open);
+    b.innerHTML = anyOpen ? `${ic('left')}<span>Collapse all</span>` : `${ic('right')}<span>Expand all</span>`;
+    b.dataset.state = anyOpen ? 'open' : 'closed';
+    b.hidden = !$(`.sr-acc[data-col="${b.dataset.foldall}"]`);
+  });
+}
 
 const fmtD = (s, o = { day: 'numeric', month: 'short' }) => new Date(s + 'T12:00:00').toLocaleDateString(undefined, o);
 const tsDay = ts => ts ? dstr(ts) : '';
@@ -85,6 +102,21 @@ function srWhen(t) {
   if (t.due) parts.push(isOverdue(t) ? `<b class="sr-late">overdue · was due ${fmtD(t.due)}</b>` : `due ${niceDate(t.due)}`);
   return parts.join(' · ');
 }
+/* how long a task took, or how long it has been open — counted in calendar days */
+const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 864e5);
+function ageInfo(t) {
+  const added = tsDay(t.createdAt);
+  if (t.status === 'done') {
+    const n = Math.max(0, daysBetween(added, tsDay(t.completedAt || t.updatedAt || t.createdAt)));
+    return { n, done: true, text: n ? `Took ${plural(n, 'day')}` : 'Done same day', short: n ? `took ${plural(n, 'day')}` : 'done same day',
+      tip: `Added ${fmtD(added)} → completed ${fmtD(tsDay(t.completedAt || t.createdAt))}` };
+  }
+  const n = Math.max(0, daysBetween(added, todayStr()));
+  return { n, done: false, text: n ? `Open ${plural(n, 'day')}` : 'Added today', short: n ? `open ${plural(n, 'day')}` : 'added today',
+    tip: `Added ${fmtD(added)} — ${n ? plural(n, 'day') + ' ago' : 'today'}` };
+}
+const ageChip = t => { const a = ageInfo(t);
+  return `<span class="age ${a.done ? 'age-done' : a.n >= 14 ? 'age-old' : a.n >= 7 ? 'age-mid' : ''}" title="${a.tip}">${ic(a.done ? 'checkCircle' : 'clock')}${a.text}</span>`; };
 const stepsInfo = t => { const st = stepsOf(t), sd = st.filter(x => x.status === 'done').length; return { n: st.length, sd, pct: st.length ? Math.round(sd / st.length * 100) : 0 }; };
 const chips = t => `${t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : ''}
   <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>`;
@@ -96,11 +128,11 @@ function logRow({ t, kinds, notes }) {
     const label = k === 'step' && n > 1 ? `${n} steps done` : k === 'note' && n > 1 ? `${n} notes` : w.label;
     return `<span class="wtag ${w.cls}">${ic(w.icon)}${label}</span>`;
   }).join('');
-  const now = t.status === 'done' ? 'Completed' : STATUS_LABEL[t.status];
+  const now = SR_LABEL[t.status];
   return `<article class="sr-row compact s-${t.status}" data-open="${t.id}" tabindex="0">
     <div class="sr-main">
       <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
-      <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${chips(t)}</div>
+      <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${ageChip(t)}${chips(t)}</div>
       ${notes.length ? `<div class="sr-note">${ic('msg')}<span>${esc(notes[notes.length - 1])}</span></div>` : ''}
     </div>
   </article>`;
@@ -115,7 +147,7 @@ function openRow(t) {
       <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">
         <span class="sr-when">${ic('calendar')}<span>${srWhen(t)}</span></span>
-        ${chips(t)}
+        ${ageChip(t)}${chips(t)}
         ${t.verify ? `<span class="chip verify">${ic('rocket')}Deploy &amp; test pending</span>` : ''}
         ${t.who ? `<span class="sr-ask">asked by <b>${esc(t.who)}</b></span>` : ''}
       </div>
@@ -180,45 +212,46 @@ function fillStatus() {
   const tot = Math.max(1, done + prog.length + pend.length);
   $('#srBar').innerHTML = list.length ? `
     <div class="sr-bar-track"><span class="s-done" style="flex:${done}"></span><span class="s-progress" style="flex:${prog.length}"></span><span class="s-pending" style="flex:${pend.length}"></span></div>
-    <div class="sr-bar-legend"><span><i class="s-done"></i>${done} completed (${Math.round(done / tot * 100)}%)</span><span><i class="s-progress"></i>${prog.length} in progress</span><span><i class="s-pending"></i>${pend.length} pending</span></div>` : '';
+    <div class="sr-bar-legend"><span><i class="s-done"></i>${done} completed (${Math.round(done / tot * 100)}%)</span><span><i class="s-progress"></i>${prog.length} in progress</span><span><i class="s-pending"></i>${pend.length} up next</span></div>` : '';
 
   const shown = log.slice(0, SR.days);
   const left = `
     <section class="sr-col">
-      <header class="sr-chead s-done"><span class="sr-gic">${ic('book')}</span><div><h2>Work log</h2><span class="muted">Tasks worked on each day · newest first</span></div></header>
-      ${shown.map(({ d, items }) => { const h = dayHead(d), c = items.filter(i => i.kinds.done).length; return `
-        <div class="sr-day">
-          <div class="sr-dhead"><b>${esc(h.label)}</b>${h.sub ? `<span class="muted">${esc(h.sub)}</span>` : ''}<span class="sr-dline"></span>
-            <span class="muted">${plural(items.length, 'task')}${c ? ` · <b class="sr-dc">${c} completed</b>` : ''}</span></div>
-          <div class="sr-list">${items.map(logRow).join('')}</div>
-        </div>`; }).join('') || `<div class="sr-empty">${ic('sparkle')}<b>No work logged yet</b><span class="muted">Start or finish a task, finish a step, or write a note — it shows here on that day.</span></div>`}
+      <header class="sr-chead s-done"><span class="sr-gic">${ic('book')}</span><div><h2>Work log</h2><span class="muted">Tasks worked on each day · newest first</span></div>${foldBtn('log')}</header>
+      ${shown.map(({ d, items }, i) => { const h = dayHead(d), c = items.filter(x => x.kinds.done).length; return fold('log', 'd:' + d, i < OPEN_DAYS,
+        `<b>${esc(h.label)}</b>${h.sub ? `<span class="muted">${esc(h.sub)}</span>` : ''}<span class="sr-dline"></span>
+         <span class="muted">${plural(items.length, 'task')}${c ? ` · <b class="sr-dc">${c} completed</b>` : ''}</span>`,
+        `<div class="sr-list">${items.map(logRow).join('')}</div>`, 'sr-day'); }).join('')
+        || `<div class="sr-empty">${ic('sparkle')}<b>No work logged yet</b><span class="muted">Start or finish a task, finish a step, or write a note — it shows here on that day.</span></div>`}
       ${log.length > SR.days ? `<button class="soft-btn sr-more no-print" id="srMore">${ic('clock')}Show older days <span class="muted">(${log.length - SR.days} more)</span></button>` : ''}
     </section>`;
 
+  const group = (s, key, title, list, none) => fold('open', key, true,
+    `<span class="sr-subdot"></span><b>${title}</b><span class="sr-gcount">${list.length}</span><span class="sr-dline"></span>`,
+    `<div class="sr-list">${list.map(openRow).join('') || `<div class="sr-none muted">${none}</div>`}</div>`, `sr-sub-acc s-${s}`);
   const right = `
     <section class="sr-col">
-      <header class="sr-chead s-progress"><span class="sr-gic">${ic('listChecks')}</span><div><h2>Open work</h2><span class="muted">In progress first, then pending · in my order</span></div></header>
-      <div class="sr-sub s-progress"><span class="sr-subdot"></span><b>In progress</b><span class="sr-gcount">${prog.length}</span><span class="sr-dline"></span></div>
-      <div class="sr-list">${prog.map(openRow).join('') || '<div class="sr-none muted">Nothing in progress right now.</div>'}</div>
-      <div class="sr-sub s-pending"><span class="sr-subdot"></span><b>Pending</b><span class="sr-gcount">${pend.length}</span><span class="sr-dline"></span></div>
-      <div class="sr-list">${pend.map(openRow).join('') || '<div class="sr-none muted">No pending tasks.</div>'}</div>
+      <header class="sr-chead s-progress"><span class="sr-gic">${ic('listChecks')}</span><div><h2>Open work</h2><span class="muted">In progress first, then up next · in my order</span></div>${foldBtn('open')}</header>
+      ${group('progress', 'g:progress', 'In progress', prog, 'Nothing in progress right now.')}
+      ${group('pending', 'g:next', 'Up next', pend, 'Nothing queued.')}
     </section>`;
 
   $('#srBody').innerHTML = left + right;
+  syncFoldBtns();
 }
 
 /* ---------- text / csv ---------- */
 function srText() {
   const person = SR.person ?? state.person ?? '';
   const list = srTasks(), { prog, pend } = openWork(list);
-  const line = t => { const s = stepsInfo(t); return `• #${t.no} ${taskLabel(t)}${t.module ? ` [${t.module}]` : ''}${s.n ? ` — ${s.sd}/${s.n} steps` : ''}${t.due && t.status !== 'done' ? ` — due ${fmtD(t.due)}${isOverdue(t) ? ' ⚠️' : ''}` : ''}`; };
+  const line = t => { const s = stepsInfo(t); return `• #${t.no} ${taskLabel(t)} (${ageInfo(t).short})${t.module ? ` [${t.module}]` : ''}${s.n ? ` — ${s.sd}/${s.n} steps` : ''}${t.due && t.status !== 'done' ? ` — due ${fmtD(t.due)}${isOverdue(t) ? ' ⚠️' : ''}` : ''}`; };
   const out = [`📋 Work status — ${person || 'Team'}${SR.module ? ' — ' + SR.module : ''} — ${fmtD(todayStr(), { day: 'numeric', month: 'short', year: 'numeric' })}`];
   out.push('', `🔵 IN PROGRESS (${prog.length})`, ...prog.map(line));
-  out.push('', `🟡 PENDING (${pend.length})`, ...pend.map(line));
+  out.push('', `🟡 UP NEXT (${pend.length})`, ...pend.map(line));
   out.push('', '📅 WORK LOG');
   for (const { d, items } of workLog(list).slice(0, 7)) {
     out.push(`  ${fmtD(d, { weekday: 'short', day: 'numeric', month: 'short' })}`);
-    for (const i of items) out.push(`  ${i.kinds.done ? '✅' : '•'} #${i.t.no} ${taskLabel(i.t)} — ${Object.keys(i.kinds).sort((a, b) => WORK[a].order - WORK[b].order).map(k => WORK[k].label.toLowerCase()).join(', ')}`);
+    for (const i of items) out.push(`  ${i.kinds.done ? '✅' : '•'} #${i.t.no} ${taskLabel(i.t)} (${ageInfo(i.t).short}) — ${Object.keys(i.kinds).sort((a, b) => WORK[a].order - WORK[b].order).map(k => WORK[k].label.toLowerCase()).join(', ')}`);
   }
   return out.join('\n');
 }
@@ -237,8 +270,18 @@ new MutationObserver(markManagerBtn).observe(document.getElementById('pageManage
 document.addEventListener('click', e => {
   if (state.page !== 'manager') return;
   if (e.target.closest('#srMore')) { SR.days += 14; return fillStatus(); }
+  const fa = e.target.closest('[data-foldall]');
+  if (fa) {
+    const open = fa.dataset.state !== 'open';
+    $$(`.sr-acc[data-col="${fa.dataset.foldall}"]`).forEach(d => { d.open = open; SR.open[d.dataset.key] = open; });
+    return syncFoldBtns();
+  }
   if (e.target.closest('#srCopy')) return copyOut(srText(), '📋 Status report copied — paste it anywhere');
-  if (e.target.closest('#srPrint')) { document.body.classList.add('sr-printing'); window.print(); return setTimeout(() => document.body.classList.remove('sr-printing'), 500); }
+  if (e.target.closest('#srPrint')) {
+    const shut = $$('.sr-acc:not([open])'); shut.forEach(d => (d.open = true));   // print everything, then fold back
+    document.body.classList.add('sr-printing'); window.print();
+    return setTimeout(() => { document.body.classList.remove('sr-printing'); shut.forEach(d => (d.open = false)); }, 500);
+  }
   if (e.target.closest('#srCsv')) return downloadFile(`status-report-${todayStr()}.csv`, tasksCSV(srTasks()));
 });
 document.addEventListener('change', e => {
@@ -254,6 +297,11 @@ document.addEventListener('input', e => {
   if (e.target.id !== 'srQ') return;
   SR.q = e.target.value; fillStatus();
 });
+document.addEventListener('toggle', e => {   // remember each fold (toggle does not bubble, so listen while capturing)
+  const d = e.target;
+  if (!d.classList?.contains('sr-acc')) return;
+  SR.open[d.dataset.key] = d.open; syncFoldBtns();
+}, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.classList?.contains('sr-row')) e.target.click();
 });
