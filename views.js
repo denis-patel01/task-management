@@ -4,7 +4,7 @@
 const V = {
   calMonth: null, calSel: null,          // calendar: 'YYYY-MM', selected 'YYYY-MM-DD'
   jDate: null, jBuilt: null,             // journal: shown day, which day the editors were built for
-  range: 'week', from: '', to: '',       // reports
+  range: 'all', from: '', to: '',        // reports (All time by default)
   rPerson: '', rModule: '',
   gridSort: null,                        // { k, dir }
 };
@@ -105,6 +105,7 @@ function renderPage() {
   if (state.page === 'calendar') renderCalendar();
   else if (state.page === 'journal') renderJournal();
   else if (state.page === 'reports') renderReports();
+  else if (state.page === 'manager') renderStatus();
   else if (state.page === 'meetings') renderMeetings();
 }
 document.addEventListener('click', e => {
@@ -337,7 +338,9 @@ function reportRange() {
   const mon = addDays(t, -((d.getDay() + 6) % 7));
   const monthStart = t.slice(0, 8) + '01';
   const lastMonthStart = dstr(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+  const first = tasks.reduce((m, x) => Math.min(m, x.createdAt || Infinity), Infinity);
   return {
+    all: [isFinite(first) ? dstr(first) : addDays(t, -29), addDays(t, 1), 'All time'],
     today: [t, addDays(t, 1), 'Today'],
     week: [mon, addDays(mon, 7), 'This week'],
     lastweek: [addDays(mon, -7), mon, 'Last week'],
@@ -355,7 +358,6 @@ function barRows(rows, unit) {
     <span class="hb-val">${r.v}</span></div>`).join('') || '<div class="muted">No data in this period</div>';
 }
 function renderReports() {
-  if (typeof SR !== 'undefined' && SR.mode === 'status') return renderStatus();
   const [fromS, toS, label] = reportRange();
   const from = dayStart(fromS), to = dayStart(toS);
   const P = V.rPerson, M = V.rModule;
@@ -437,7 +439,6 @@ function renderReports() {
   const kpi = (icon, n, l, cls, sub = '') => `<div class="rk ${cls}"><span class="rk-ic">${ic(icon)}</span><div><div class="rk-num">${n}</div><div class="rk-lbl">${l}</div>${sub ? `<div class="rk-sub">${sub}</div>` : ''}</div></div>`;
 
   $('#pageReports').innerHTML = `
-    ${typeof reportTabs === 'function' ? reportTabs() : ''}
     <div class="page-head">
       <div><h1>Reports</h1><p class="muted">${label}: ${longDate(fromS)} → ${longDate(addDays(toS, -1))}${P ? ` · ${esc(P)}` : ''}${M ? ` · ${esc(M)}` : ''}</p></div>
       <div class="ph-actions">
@@ -446,7 +447,7 @@ function renderReports() {
       </div>
     </div>
     <div class="r-filters">
-      <div class="seg scroll-x">${rangeBtn('today', 'Today')}${rangeBtn('week', 'This week')}${rangeBtn('lastweek', 'Last week')}${rangeBtn('month', 'This month')}${rangeBtn('lastmonth', 'Last month')}${rangeBtn('q', '90 days')}${rangeBtn('custom', 'Custom')}</div>
+      <div class="seg scroll-x">${rangeBtn('all', 'All time')}${rangeBtn('today', 'Today')}${rangeBtn('week', 'This week')}${rangeBtn('lastweek', 'Last week')}${rangeBtn('month', 'This month')}${rangeBtn('lastmonth', 'Last month')}${rangeBtn('q', '90 days')}${rangeBtn('custom', 'Custom')}</div>
       ${V.range === 'custom' ? `<div class="r-custom"><input type="date" id="rFrom" value="${fromS}"><span class="muted">to</span><input type="date" id="rTo" value="${addDays(toS, -1)}"></div>` : ''}
       <select id="rPerson" class="select"><option value="">Everyone</option>${allDevs.map(n => `<option ${n === P ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <select id="rModule" class="select"><option value="">All modules</option>${allMods.map(n => `<option ${n === M ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>

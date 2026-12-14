@@ -1091,7 +1091,7 @@ function setStatusTab(s) {
   renderStats(); // highlights the card that matches the list
 }
 /* two modules: Tasks (its Overview, Calendar, Journal, Reports) and Meetings */
-const MODULES = { tasks: ['tasks', 'calendar', 'journal', 'reports'], meetings: ['meetings'] };
+const MODULES = { tasks: ['tasks', 'calendar', 'journal', 'reports'], meetings: ['meetings'], manager: ['manager'] };
 const moduleOf = p => Object.keys(MODULES).find(m => MODULES[m].includes(p)) || 'tasks';
 function setModule(mod) {
   const last = localStorage.getItem('sub-' + mod);
@@ -1101,7 +1101,7 @@ function setPage(p) {
   if (p !== 'tasks') npFlush();
   state.page = p;
   $('#pageTasks').hidden = p !== 'tasks'; $('#pageCalendar').hidden = p !== 'calendar';
-  $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports'; $('#pageMeetings').hidden = p !== 'meetings';
+  $('#pageJournal').hidden = p !== 'journal'; $('#pageReports').hidden = p !== 'reports'; $('#pageMeetings').hidden = p !== 'meetings'; $('#pageManager').hidden = p !== 'manager';
   const mod = moduleOf(p);
   localStorage.setItem('sub-' + mod, p);
   $$('#modnav button').forEach(b => b.classList.toggle('sel', b.dataset.mod === mod));
