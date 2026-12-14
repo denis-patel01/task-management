@@ -761,7 +761,9 @@ function renderModal(full) {
         ? `<textarea class="note-edit" rows="2" aria-label="Edit note">${esc(n.text)}</textarea>`
         : `<div class="note-text">${esc(n.text)}</div>`}
     </div>`).reverse().join('');
-  $('#mLog').innerHTML = (t.log || []).slice().reverse().map(l => `<div><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
+  // History = the auto-log plus every note (adding a note writes no log line, so notes are merged in here by their time)
+  const hist = [...(t.log || []), ...(t.notes || []).map(n => ({ at: n.at, text: `Note added: ${n.text}`, note: true }))].sort((a, b) => b.at - a.at);
+  $('#mLog').innerHTML = hist.map(l => `<div${l.note ? ' class="log-note"' : ''}><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
 }
 function modalField(key, val, label) {
   const t = current(); if (!t || t[key] === val) return;

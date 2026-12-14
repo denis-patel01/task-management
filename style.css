@@ -436,6 +436,8 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .timeline div { position: relative; padding: 3px 0; }
 .timeline div::before { content: ""; position: absolute; left: -18px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--brand); }
 .timeline .muted { margin-right: 6px; }
+.timeline .log-note { color: var(--text); font-weight: 600; }
+.timeline .log-note::before { border-color: #f59e0b; background: #f59e0b; }
 
 .steps { padding-left: 20px; font-size: 13px; margin: 10px 0 16px; color: var(--text-2); }
 .steps li { margin-bottom: 4px; }
