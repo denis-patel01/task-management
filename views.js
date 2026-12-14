@@ -355,6 +355,7 @@ function barRows(rows, unit) {
     <span class="hb-val">${r.v}</span></div>`).join('') || '<div class="muted">No data in this period</div>';
 }
 function renderReports() {
+  if (typeof SR !== 'undefined' && SR.mode === 'status') return renderStatus();
   const [fromS, toS, label] = reportRange();
   const from = dayStart(fromS), to = dayStart(toS);
   const P = V.rPerson, M = V.rModule;
@@ -436,6 +437,7 @@ function renderReports() {
   const kpi = (icon, n, l, cls, sub = '') => `<div class="rk ${cls}"><span class="rk-ic">${ic(icon)}</span><div><div class="rk-num">${n}</div><div class="rk-lbl">${l}</div>${sub ? `<div class="rk-sub">${sub}</div>` : ''}</div></div>`;
 
   $('#pageReports').innerHTML = `
+    ${typeof reportTabs === 'function' ? reportTabs() : ''}
     <div class="page-head">
       <div><h1>Reports</h1><p class="muted">${label}: ${longDate(fromS)} → ${longDate(addDays(toS, -1))}${P ? ` · ${esc(P)}` : ''}${M ? ` · ${esc(M)}` : ''}</p></div>
       <div class="ph-actions">
