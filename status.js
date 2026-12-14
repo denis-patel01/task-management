@@ -269,6 +269,16 @@ function srText() {
   return out.join('\n');
 }
 
+/* ---------- Manager view: one click (or a #manager link) from anywhere ---------- */
+function openManagerView() {
+  SR.mode = 'status'; localStorage.setItem('rMode', 'status');
+  if (state.page === 'reports') renderReports(); else setPage('reports');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function markManagerBtn() { $('#btnManager')?.classList.toggle('sel', state.page === 'reports' && SR.mode === 'status'); }
+document.addEventListener('click', e => { if (e.target.closest('#btnManager')) openManagerView(); });
+new MutationObserver(markManagerBtn).observe(document.getElementById('pageReports'), { childList: true, attributes: true, attributeFilter: ['hidden'] });
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   if (state.page !== 'reports') return;

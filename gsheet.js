@@ -14,7 +14,7 @@ const GSheet = (() => {
   const execUrl = id => `https://script.google.com/macros/s/${id}/exec`;
   const persist = () => localStorage.setItem(LS, JSON.stringify(cfg));
   const newKey = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
-  const linkOf = c => `${location.origin}${location.pathname}#sheet=${c.id}&key=${c.key}`;
+  const linkOf = c => `${location.origin}${location.pathname}#sheet=${c.id}&key=${c.key}&view=manager`;   // opens on the Manager view
 
   const m = location.hash.match(/sheet=([\w-]{20,})&key=([\w-]{16,})/);
   const viewer = m ? { id: m[1], key: m[2] } : null;

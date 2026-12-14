@@ -1,7 +1,7 @@
 /* Task Desk — Status report (manager view).  Designed & built by Denis Patel. */
 
 .sr-tabs { display: inline-flex; margin: 2px 0 18px; }
-.sr-tabs button { padding: 8px 16px; font-weight: 700; }
+.sr-tabs button { padding: 8px 16px; font-weight: 700; white-space: nowrap; flex: none; }
 
 /* ---------- hero ---------- */
 .sr-hero {
@@ -155,3 +155,7 @@
   body.sr-printing .sr-group.s-progress .sr-gic svg { animation: none; }
   body.sr-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- "Manager view" button in the header ---------- */
+.hdr-btn.mgr-btn { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 35%, transparent); background: color-mix(in srgb, var(--brand) 7%, var(--surface)); font-weight: 700; white-space: nowrap; flex: none; }
+.hdr-btn.mgr-btn.sel, .hdr-btn.mgr-btn.sel:hover { color: #fff; background: var(--brand-grad); border-color: transparent; box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--brand) 80%, transparent); }

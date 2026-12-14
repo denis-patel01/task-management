@@ -1502,6 +1502,7 @@ function bind() {
   bindMeetings();
   const v = localStorage.getItem('view'); if (['board', 'notepad', 'excel'].includes(v)) setView(v); else if (v === 'grid') setView('excel');
   const pg = localStorage.getItem('page'); if (pg && pg !== 'tasks' && $('#page' + pg[0].toUpperCase() + pg.slice(1))) setPage(pg);
+  if (/(^#|&)(manager|view=manager)\b/.test(location.hash) && typeof openManagerView === 'function') openManagerView();   // …#manager opens the Manager view
   if (GSheet.viewer) { await GSheet.startViewer(); return; }   // manager link: view-only, data comes from the Google Sheet
   History.baseline();              // from here on every change is written to History
   const empty = tasks.filter(isBlankTask);   // tidy up empty tasks left behind earlier (each one stays restorable in History)
