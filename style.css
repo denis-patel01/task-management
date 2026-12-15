@@ -1628,6 +1628,22 @@ html.xmas .brand-name::after { display: inline-block; animation: xspin 6s linear
   100% { transform: translateX(-125vw) translateY(0); opacity: 0; }
 }
 
+/* Stockings hanging from the header like a mantelpiece, each swinging on its own little string */
+html.xmas .top { overflow: visible; }
+.xmas-stockings {
+  position: absolute; left: 20px; right: 20px; bottom: -19px; z-index: 5; pointer-events: none;
+  display: flex; justify-content: space-between;
+}
+.xmas-stockings .x-sock {
+  position: relative; font-size: 23px; line-height: 1; transform-origin: top center;
+  animation: xswing 3.3s ease-in-out infinite;
+}
+.xmas-stockings .x-sock::before {   /* the hanging string up to the header edge */
+  content: ""; position: absolute; left: 50%; top: -11px; width: 2px; height: 12px;
+  background: linear-gradient(#f2f4f8, #c9ced9); transform: translateX(-50%); border-radius: 2px;
+}
+@keyframes xswing { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+
 /* Festive primary buttons + a twinkling New-task button */
 html.xmas .primary, html.xmas .fab {
   background: linear-gradient(135deg, #e23b3b 0%, #c62f2f 42%, #1e9e5a 100%) !important;
@@ -1640,11 +1656,11 @@ html.xmas .fab { animation: xglow 2.9s ease-in-out infinite; }
   html.xmas .xmas-snow::before, html.xmas .xmas-snow::after,
   html.xmas .top::before, html.xmas .top::after, html.xmas body::before,
   html.xmas .logo, html.xmas .logo::after, html.xmas .brand-name::after,
-  html.xmas .xmas-greet, html.xmas .fab, .xflake, .xobj,
+  html.xmas .xmas-greet, html.xmas .fab, .xflake, .xobj, .xmas-stockings .x-sock,
   html.xmas .xmas-scene .x-tree, html.xmas .xmas-scene .x-snowman, html.xmas .xmas-scene .x-gifts { animation: none !important; }
 }
 @media print {
   html.xmas .xmas-snow, html.xmas .xsnow-layer, html.xmas .xmas-greet,
-  html.xmas .xmas-scene, html.xmas .xmas-santa,
+  html.xmas .xmas-scene, html.xmas .xmas-santa, html.xmas .xmas-stockings,
   html.xmas body::before, html.xmas .top::before, html.xmas .top::after, html.xmas .logo::after { display: none !important; }
 }

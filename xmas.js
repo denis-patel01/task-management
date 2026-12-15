@@ -67,6 +67,25 @@
       document.body.appendChild(santa);
     }
 
+    // --- a row of colourful stockings hanging from the header, like a mantelpiece ---
+    const top = document.querySelector('.top');
+    if (top && !top.querySelector('.xmas-stockings')) {
+      const row = document.createElement('div');
+      row.className = 'xmas-stockings';
+      row.setAttribute('aria-hidden', 'true');
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const s = document.createElement('span');
+        s.className = 'x-sock';
+        s.textContent = '🧦';
+        // hue-rotate gives each stocking its own colour (red / green / blue / gold…)
+        s.style.filter = `hue-rotate(${i * 52}deg) drop-shadow(0 3px 3px rgba(0,0,0,.28))`;
+        if (!reduce) s.style.animationDelay = (i * 0.28).toFixed(2) + 's';
+        row.appendChild(s);
+      }
+      top.appendChild(row);
+    }
+
     // --- a cheerful "Merry Christmas" pill under the greeting ---
     const sub = document.querySelector('.brand-sub');
     if (sub && !document.querySelector('.xmas-greet')) {
