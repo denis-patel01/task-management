@@ -49,7 +49,7 @@ const DB = (() => {
 
 let tasks = [];
 let journal = []; // one entry per day: { id: 'YYYY-MM-DD', learned, plan, notes }
-const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '' };
+const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '', rearrange: false };
 const me = () => window.VIEW_OWNER || localStorage.getItem('me') || 'Me';
 let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
@@ -312,10 +312,20 @@ const pickedTasks = () => tasks.filter(t => pick.ids.has(t.id));
 function setPickMode(on) {
   if (on && window.VIEW_ONLY) return GSheet.blocked();
   pick.on = on; pick.ids.clear(); pick.last = null;
+  if (on && state.rearrange) setRearrange(false);   // the two modes don't mix
   document.body.classList.toggle('picking', on);
   $('#btnSelect').classList.toggle('sel', on);
   if (on && !pickable()) { if (state.page !== 'tasks') setPage('tasks'); if (!pickable()) return setView('list'); }
   render();
+}
+function setRearrange(on) {
+  if (on && window.VIEW_ONLY) return GSheet.blocked();
+  state.rearrange = on;
+  if (on && pick.on) setPickMode(false);        // the two modes don't mix
+  document.body.classList.toggle('rearranging', on);
+  $('#btnRearrange')?.classList.toggle('sel', on);
+  try { localStorage.setItem('rearrange', on ? '1' : ''); } catch {}
+  if (on) toast('↕️ Rearrange on — drag cards to reorder. Turn it off to select & copy text.');
 }
 function togglePick(id, range) {
   const ids = pickVisible().map(t => t.id), a = ids.indexOf(pick.last), b = ids.indexOf(id);
@@ -527,6 +537,7 @@ const ICONS = {
   party: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98-.7.1-1.22.72-1.22 1.43V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/>',
   rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  move: '<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>',
 };
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
@@ -1135,7 +1146,7 @@ function bindCardDrag() {
   let swallowClick = false;
   const HOLD = 320, MOVE = 6;
   const containerOf = el => el?.closest('#list, #board .col-body');
-  const startOk = e => !pick.on && !window.VIEW_ONLY && state.page === 'tasks' && (state.view === 'list' || state.view === 'board')
+  const startOk = e => state.rearrange && !pick.on && !window.VIEW_ONLY && state.page === 'tasks' && (state.view === 'list' || state.view === 'board')
     && (e.button === 0 || e.pointerType === 'touch') && !e.target.closest('button, a, input, textarea, select, [data-img], .thumb');
 
   function begin() {
@@ -1330,6 +1341,7 @@ function bind() {
   $('#fPrio').onchange = e => { state.prio = e.target.value; render(); };
   $('#fSort').onchange = e => { setSort(e.target.value); render(); };
   try { const s = localStorage.getItem('sort'); if (s && SORTS[s]) setSort(s); } catch {}
+  try { if (localStorage.getItem('rearrange')) { state.rearrange = true; document.body.classList.add('rearranging'); $('#btnRearrange')?.classList.add('sel'); } } catch {}
   $('#fSearch').oninput = e => { state.q = e.target.value; render(); };
   $('.view-toggle').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
   $('#stats').onclick = e => {
@@ -1364,6 +1376,7 @@ function bind() {
 
   // select many
   $('#btnSelect').onclick = () => setPickMode(!pick.on);
+  $('#btnRearrange').onclick = () => setRearrange(!state.rearrange);
   $('#pkAll').onchange = pickAll;
   $('#pkDone').onclick = () => doneMany(pickedTasks());
   $('#pkEdit').onclick = openBulkEdit;

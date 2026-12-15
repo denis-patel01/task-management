@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=68">
+<link rel="stylesheet" href="style.css?v=69">
 <link rel="stylesheet" href="mom.css?v=60">
 <link rel="stylesheet" href="controls.css?v=19">
 <link rel="stylesheet" href="status.css?v=10">
@@ -119,6 +119,7 @@
           <option value="manual">My order (drag to arrange)</option>
         </select>
         <button type="button" class="soft-btn select-btn nfold-all" data-nfold-all title="Show every note in full, or only its first line"><i data-ic="msg"></i><span>Expand all notes</span></button>
+        <button class="soft-btn select-btn" id="btnRearrange" title="Turn on to drag cards into a new order. When off, you can select and copy text from any card."><i data-ic="move"></i><span>Rearrange</span></button>
         <button class="soft-btn select-btn" id="btnSelect" title="Select several tasks to delete or edit together"><i data-ic="checkSquare"></i><span>Select</span></button>
         <div class="seg view-toggle">
           <button data-v="list" class="sel" title="List view"><i data-ic="list"></i><span class="hide-sm">List</span></button>
@@ -371,7 +372,7 @@
 <script src="gsheet.js?v=48"></script>
 <script src="history.js?v=48"></script>
 <script src="richnote.js?v=4"></script>
-<script src="app.js?v=70"></script>
+<script src="app.js?v=71"></script>
 <script src="views.js?v=51"></script>
 <script src="status.js?v=12"></script>
 <script src="mom.js?v=60"></script>

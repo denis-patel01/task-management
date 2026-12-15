@@ -1150,9 +1150,13 @@ body.viewer #btnSelect, body.viewer .pick-bar { display: none !important; }
 }
 
 /* ============ drag cards to rearrange ============ */
-#list .card, #board .card { touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#list .card .text, #board .card .text { -webkit-user-select: text; user-select: text; }
+/* Default: text in cards can be selected & copied (no dragging). */
+#list .card, #board .card { -webkit-user-select: text; user-select: text; }
+/* Rearrange mode: cards become draggable, so lock text selection and show the move cursor. */
+body.rearranging #list .card, body.rearranging #board .card { touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
 body.dragging-card, body.dragging-card * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+/* Make it obvious rearrange mode is on */
+body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(in srgb, var(--brand) 32%, transparent); outline-offset: 6px; border-radius: var(--radius); }
 .card.drag-src { opacity: .35; outline: 2px dashed color-mix(in srgb, var(--brand) 55%, transparent); outline-offset: -2px; box-shadow: none !important; transform: none !important; }
 .card.drag-float {
   position: fixed; z-index: 150; pointer-events: none; margin: 0; transform: rotate(1.5deg) scale(1.02);
