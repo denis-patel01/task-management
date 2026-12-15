@@ -566,7 +566,7 @@ function cardHTML(t) {
   const notes = (t.notes || []).slice().reverse();
   const noteBlock = notes.length ? `<div class="card-notes" title="${notes.length} note${notes.length > 1 ? 's' : ''} on this task">
       <div class="card-notes-head">${ic('msg')}<b>${notes.length === 1 ? 'Note' : notes.length + ' notes & updates'}</b></div>
-      ${notes.slice(0, 3).map(n => `<div class="cnote"><span class="cnote-dot"></span><span class="cnote-txt">${esc(n.text)}</span><span class="cnote-at">${ago(n.at)}</span></div>`).join('')}
+      ${notes.slice(0, 3).map(n => `<div class="cnote"><span class="cnote-dot"></span><div class="cnote-txt">${RichNote.view(n)}</div><span class="cnote-at">${ago(n.at)}</span></div>`).join('')}
       ${notes.length > 3 ? `<div class="cnote-more">+${notes.length - 3} more — open the task to see all</div>` : ''}
     </div>` : '';
   const tools = window.VIEW_ONLY ? '' :
@@ -758,12 +758,14 @@ function renderModal(full) {
           ? `<button class="icon-btn sm" data-note="save" title="Save note">${ic('check')}</button><button class="icon-btn sm" data-note="cancel" title="Cancel">${ic('x')}</button>`
           : `<button class="icon-btn sm" data-note="edit" title="Edit note">${ic('edit')}</button><button class="icon-btn sm" data-note="del" title="Delete note">${ic('trash')}</button>`}</span></div>
       ${noteEdit === i
-        ? `<textarea class="note-edit" rows="2" aria-label="Edit note">${esc(n.text)}</textarea>`
-        : `<div class="note-text">${esc(n.text)}</div>`}
+        ? `<div class="rich-wrap">${RichNote.toolbar()}<div class="note-edit rich-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Edit note">${RichNote.editable(n)}</div></div>`
+        : `<div class="note-text">${RichNote.view(n)}</div>`}
     </div>`).reverse().join('');
   // History = the auto-log plus every note (adding a note writes no log line, so notes are merged in here by their time)
-  const hist = [...(t.log || []), ...(t.notes || []).map(n => ({ at: n.at, text: `Note added: ${n.text}`, note: true }))].sort((a, b) => b.at - a.at);
-  $('#mLog').innerHTML = hist.map(l => `<div${l.note ? ' class="log-note"' : ''}><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
+  const hist = [...(t.log || []), ...(t.notes || []).map(n => ({ at: n.at, note: n }))].sort((a, b) => b.at - a.at);
+  $('#mLog').innerHTML = hist.map(l => l.note
+    ? `<div class="log-note"><span class="muted">${fmt(l.at)}</span>Note added:${RichNote.view(l.note)}</div>`
+    : `<div><span class="muted">${fmt(l.at)}</span>${esc(l.text)}</div>`).join('');
 }
 function modalField(key, val, label) {
   const t = current(); if (!t || t[key] === val) return;
@@ -1429,16 +1431,16 @@ function bind() {
     if (rm) { if (confirm('Remove this screenshot?')) { t.images.splice(+rm.dataset.rm, 1); log(t, 'Removed a screenshot'); save(t); render(); } return; }
     const th = e.target.closest('[data-img]'); if (th) showImage(t.images[+th.dataset.img]);
   };
+  // notes keep their formatting (bold, italic, underline, lists, links, emoji, line breaks) — see richnote.js
+  $('#mNoteTools').outerHTML = RichNote.toolbar();
   const addNote = () => {
-    const v = $('#mNote').value.replace(/\r\n?/g, '\n').trim(); if (!v) return;   // line breaks, bullets, spacing kept as typed/pasted
-    const t = current(); (t.notes ||= []).push({ at: now(), text: v }); save(t);
-    $('#mNote').value = ''; growNote($('#mNote')); render();
+    const box = $('#mNote'), v = RichNote.read(box); if (!v) return;
+    const t = current(); (t.notes ||= []).push({ at: now(), text: v.text, html: v.html }); save(t);
+    box.innerHTML = ''; render();
   };
-  // the note box grows with its text (up to a limit), so a pasted message is shown with its lines
-  const growNote = ta => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + 'px'; };
-  $('#mNote').addEventListener('input', e => growNote(e.target));
+  $('#mNote').addEventListener('input', e => { if (!e.target.textContent.trim() && !e.target.querySelector('li')) e.target.innerHTML = ''; });   // shows the hint again
   $('#mNoteAdd').onclick = addNote;
-  $('#mNote').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addNote(); } });
+  $('#mNote').addEventListener('keydown', e => { if (RichNote.enterSaves(e)) { e.preventDefault(); addNote(); } });
   $('#mNotes').addEventListener('click', e => {
     const b = e.target.closest('[data-note]'); if (!b) return;
     const row = b.closest('.note'); const i = +row.dataset.ni;
@@ -1447,13 +1449,13 @@ function bind() {
     if (act === 'edit') {
       noteEdit = i; render();
       const ta = $('#mNotes').querySelector('.note-edit');
-      if (ta) { ta.style.height = Math.min(ta.scrollHeight + 2, 420) + 'px'; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      if (ta) { ta.focus(); const r = document.createRange(); r.selectNodeContents(ta); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
     } else if (act === 'cancel') {
       noteEdit = null; render();
     } else if (act === 'save') {
-      const v = row.querySelector('.note-edit').value.replace(/\r\n?/g, '\n').trim();
+      const v = RichNote.read(row.querySelector('.note-edit'));
       if (!v) { if (confirm('Note is empty — delete it?')) { t.notes.splice(i, 1); log(t, `Note deleted: ${n.text}`); save(t); } noteEdit = null; render(); return; }
-      if (v !== n.text) { log(t, `Note edited: ${n.text} → ${v}`); n.text = v; n.editedAt = now(); save(t); }
+      if (v.html !== RichNote.clean(RichNote.editable(n)) || v.text !== n.text) { log(t, v.text === n.text ? 'Note formatting changed' : `Note edited: ${n.text} → ${v.text}`); n.text = v.text; n.html = v.html; n.editedAt = now(); save(t); }
       noteEdit = null; render();
     } else if (act === 'del') {
       if (confirm('Delete this note?')) { t.notes.splice(i, 1); log(t, `Note deleted: ${n.text}`); save(t); noteEdit = null; render(); }
@@ -1461,7 +1463,7 @@ function bind() {
   });
   $('#mNotes').addEventListener('keydown', e => {
     if (!e.target.classList.contains('note-edit')) return;
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.closest('.note').querySelector('[data-note="save"]').click(); }
+    if (RichNote.enterSaves(e)) { e.preventDefault(); e.target.closest('.note').querySelector('[data-note="save"]').click(); }
     else if (e.key === 'Escape') { e.preventDefault(); noteEdit = null; render(); }
   });
 

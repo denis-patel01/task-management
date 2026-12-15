@@ -73,7 +73,7 @@ function workLog(list) {
     const d = tsDay(ts), m = (days[d] ||= new Map());
     const e = m.get(t) || { kinds: {}, last: 0, steps: [], notes: [] };
     e.kinds[kind] = (e.kinds[kind] || 0) + 1; e.last = Math.max(e.last, ts);
-    if (note) e.notes.push(note);
+    if (note) e.notes.push(note);   // the note itself, so it can be shown with its formatting
     m.set(t, e);
   };
   for (const t of list) {
@@ -83,7 +83,7 @@ function workLog(list) {
       if (k === 'step') stepLogged.add(tsDay(l.at));
       add(l.at, t, k);
     }
-    for (const n of t.notes || []) add(n.at, t, 'note', n.text);
+    for (const n of t.notes || []) add(n.at, t, 'note', n);
     // older tasks may have a finished step without a History line
     for (const s of stepsOf(t)) if (s.doneAt && !stepLogged.has(tsDay(s.doneAt))) add(s.doneAt, t, 'step');
     if (t.completedAt && !(t.log || []).some(l => workKind(l) === 'done' && tsDay(l.at) === tsDay(t.completedAt))) add(t.completedAt, t, 'done');
@@ -133,7 +133,7 @@ function logRow({ t, kinds, notes }) {
     <div class="sr-main">
       <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${ageChip(t)}${chips(t)}</div>
-      ${notes.length ? `<div class="sr-note">${ic('msg')}<span>${esc(notes[notes.length - 1])}</span></div>` : ''}
+      ${notes.length ? `<div class="sr-note">${ic('msg')}${RichNote.view(notes[notes.length - 1])}</div>` : ''}
     </div>
   </article>`;
 }
@@ -151,7 +151,7 @@ function openRow(t) {
         ${t.verify ? `<span class="chip verify">${ic('rocket')}Deploy &amp; test pending</span>` : ''}
         ${t.who ? `<span class="sr-ask">asked by <b>${esc(t.who)}</b></span>` : ''}
       </div>
-      ${lastNote ? `<div class="sr-note">${ic('msg')}<span>${esc(lastNote.text)}</span></div>` : ''}
+      ${lastNote ? `<div class="sr-note">${ic('msg')}${RichNote.view(lastNote)}</div>` : ''}
     </div>
     <div class="sr-side">
       ${s.n ? `<div class="sr-steps" title="${s.sd} of ${s.n} steps done"><span class="sr-ring" style="--pct:${s.pct}"><b>${s.pct}%</b></span><span class="muted">${s.sd}/${s.n}</span></div>` : ''}

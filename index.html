@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
-<link rel="stylesheet" href="style.css?v=65">
+<link rel="stylesheet" href="style.css?v=67">
 <link rel="stylesheet" href="mom.css?v=60">
 <link rel="stylesheet" href="controls.css?v=19">
-<link rel="stylesheet" href="status.css?v=8">
+<link rel="stylesheet" href="status.css?v=9">
 </head>
 <body>
 <div class="bg-glow" aria-hidden="true"></div>
@@ -237,7 +237,7 @@
     <div class="m-section">
       <div class="m-title"><i data-ic="msg"></i>Notes &amp; updates</div>
       <div class="note-add">
-        <textarea id="mNote" rows="1" placeholder="e.g. Called him, waiting for login details — paste keeps lines · Shift+Enter for a new line"></textarea>
+        <div class="rich-wrap note-box"><div id="mNoteTools"></div><div id="mNote" class="rich-input" contenteditable="true" role="textbox" aria-multiline="true" aria-label="New note" data-placeholder="e.g. Called him, waiting for login details — paste keeps bold, italic, lists, emoji · Shift+Enter for a new line"></div></div>
         <button class="primary small" id="mNoteAdd">Add</button>
       </div>
       <div id="mNotes"></div>
@@ -369,9 +369,10 @@
 <script src="sheets.js?v=45"></script>
 <script src="gsheet.js?v=48"></script>
 <script src="history.js?v=48"></script>
-<script src="app.js?v=67"></script>
+<script src="richnote.js?v=2"></script>
+<script src="app.js?v=68"></script>
 <script src="views.js?v=51"></script>
-<script src="status.js?v=10"></script>
+<script src="status.js?v=11"></script>
 <script src="mom.js?v=60"></script>
 </body>
 </html>

@@ -421,12 +421,7 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .m-title { display: flex; gap: 8px; align-items: center; font-weight: 800; margin-bottom: 10px; }
 .m-title > i { color: var(--brand); }
 .note-add { display: flex; gap: 8px; margin-bottom: 10px; align-items: flex-start; }
-.note-add textarea {
-  flex: 1; min-height: 40px; max-height: 320px; resize: vertical; padding: 9px 12px; line-height: 1.45;
-  border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; color: var(--text);
-  font: inherit; font-size: 14px; font-weight: 600; outline: 0; transition: border-color .2s;
-}
-.note-add textarea:focus { border-color: color-mix(in srgb, var(--brand) 50%, transparent); }
+.note-box { flex: 1; }
 .note { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; margin-bottom: 6px; }
 .note-top { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 .note-top .muted { font-size: 11.5px; }
@@ -434,12 +429,12 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .note-acts { margin-left: auto; display: inline-flex; gap: 4px; opacity: 0; transition: opacity .15s; }
 .note:hover .note-acts, .note:focus-within .note-acts { opacity: 1; }
 @media (hover: none) { .note-acts { opacity: 1; } }
-.note-edit { width: 100%; resize: vertical; margin-top: 2px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.note-edit { width: 100%; min-height: 60px; max-height: 420px; overflow: auto; line-height: 1.5; resize: vertical; margin-top: 2px; font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
 .note-edit:focus { border-color: color-mix(in srgb, var(--brand) 50%, transparent); outline: none; }
 .timeline { position: relative; padding-left: 18px; font-size: 12.5px; color: var(--text-2); }
 .timeline::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: var(--border-2); border-radius: 2px; }
-.timeline div { position: relative; padding: 3px 0; }
-.timeline div::before { content: ""; position: absolute; left: -18px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--brand); }
+.timeline > div { position: relative; padding: 3px 0; }
+.timeline > div::before { content: ""; position: absolute; left: -18px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--brand); }
 .timeline .muted { margin-right: 6px; }
 .timeline .log-note { color: var(--text); font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 .timeline .log-note::before { border-color: #f59e0b; background: #f59e0b; }
@@ -1398,3 +1393,27 @@ body.viewer .card.mine { box-shadow: var(--shadow), inset 0 0 0 1px color-mix(in
   .subnav button.sel { background: var(--brand-grad); color: #fff; border-color: transparent; }
   .subnav button.sel::after { display: none; }
 }
+
+/* ---------- formatted notes (richnote.js): bold, italic, underline, lists, links, emoji ---------- */
+.rich-wrap { min-width: 0; border: 1px solid var(--border); background: var(--surface-2); border-radius: 12px; transition: border-color .2s, box-shadow .2s; }
+.rich-wrap:focus-within { border-color: color-mix(in srgb, var(--brand) 50%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 10%, transparent); }
+.rich-tools { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.rich-tools button { min-width: 28px; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); font-size: 13px; font-weight: 700; line-height: 1; }
+.rich-tools button:hover { background: var(--surface-3); color: var(--text); }
+.rich-tools .rt-bold { font-weight: 900; } .rich-tools .rt-italic { font-style: italic; font-family: Georgia, serif; }
+.rich-tools .rt-underline { text-decoration: underline; } .rich-tools .rt-strikeThrough { text-decoration: line-through; }
+.rich-input { min-height: 40px; max-height: 320px; overflow: auto; resize: vertical; padding: 9px 12px; outline: 0; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.rich-input:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.note-edit.rich-input { border: 0; background: transparent; border-radius: 0 0 12px 12px; margin: 0; }
+.rich-input, .rich { white-space: normal; }
+.rich.plain { white-space: pre-wrap; }
+.rich { overflow-wrap: anywhere; line-height: 1.5; }
+.rich b, .rich strong, .rich-input b, .rich-input strong { font-weight: 800; }
+.rich p, .rich-input p { margin: 0 0 .55em; } .rich p:last-child, .rich-input p:last-child { margin-bottom: 0; }
+.rich ul, .rich ol, .rich-input ul, .rich-input ol { margin: .3em 0; padding-left: 1.5em; }
+.rich li, .rich-input li { margin: .1em 0; }
+.rich a, .rich-input a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.rich code, .rich-input code { padding: 0 5px; border-radius: 5px; background: var(--surface-3); font: .92em ui-monospace, Consolas, monospace; }
+.rich mark { background: color-mix(in srgb, #facc15 45%, transparent); color: inherit; border-radius: 3px; }
+.note-text .rich, .cnote-txt .rich { font-weight: 500; }
+.timeline .log-note .rich { margin: 2px 0 4px; font-weight: 500; }
