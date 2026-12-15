@@ -129,9 +129,10 @@ function logRow({ t, kinds, notes }) {
     return `<span class="wtag ${w.cls}">${ic(w.icon)}${label}</span>`;
   }).join('');
   const now = SR_LABEL[t.status];
-  return `<article class="sr-row compact s-${t.status}" data-open="${t.id}" tabindex="0">
+  const isCol = typeof collapsed !== 'undefined' && collapsed.has(t.id);
+  return `<article class="sr-row compact s-${t.status}${isCol ? ' collapsed' : ''}" data-open="${t.id}" tabindex="0">
     <div class="sr-main">
-      <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
+      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${ageChip(t)}${chips(t)}</div>
       ${notes.length ? `<div ${NoteFold.attrs(t, notes[notes.length - 1], 'sr-note')}>${ic('msg')}<div class="nfold-body">${RichNote.view(notes[notes.length - 1])}</div>${NoteFold.ind()}</div>` : ''}
     </div>
@@ -141,10 +142,11 @@ function logRow({ t, kinds, notes }) {
 /* an open task (right column) */
 function openRow(t) {
   const s = stepsInfo(t), devs = peopleOf(t), lastNote = (t.notes || []).slice(-1)[0];
-  return `<article class="sr-row s-${t.status}" data-open="${t.id}" tabindex="0">
+  const isCol = typeof collapsed !== 'undefined' && collapsed.has(t.id);
+  return `<article class="sr-row s-${t.status}${isCol ? ' collapsed' : ''}" data-open="${t.id}" tabindex="0">
     <span class="sr-ic">${ic(STATUS_ICON[t.status])}</span>
     <div class="sr-main">
-      <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
+      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">
         <span class="sr-when">${ic('calendar')}<span>${srWhen(t)}</span></span>
         ${ageChip(t)}${chips(t)}
@@ -195,6 +197,7 @@ function renderStatus() {
         <select id="srPerson" class="select" title="Whose work"><option value="">Everyone</option>${allDevs.map(n => `<option ${n === person ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <select id="srModule" class="select" title="Module / project"><option value="">All modules</option>${allMods.map(n => `<option ${n === SR.module ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         ${NoteFold.btn()}
+        <button type="button" class="soft-btn small sr-foldall no-print" id="srFoldTasks" title="Collapse every task to a single title row, or open them all back up"></button>
         <select id="srPrio" class="select" title="Priority"><option value="">All priorities</option>${PRIO_ORDER.map(p => `<option value="${p}" ${p === SR.prio ? 'selected' : ''}>${PRIO_LABEL[p]}</option>`).join('')}</select>
       </div>
     </section>
@@ -239,6 +242,7 @@ function fillStatus() {
 
   $('#srBody').innerHTML = left + right;
   syncFoldBtns();
+  syncSrFoldBtn();
 }
 
 /* ---------- text / csv ---------- */
@@ -268,8 +272,22 @@ document.addEventListener('click', e => { if (e.target.closest('#btnManager')) o
 new MutationObserver(markManagerBtn).observe(document.getElementById('pageManager'), { attributes: true, attributeFilter: ['hidden'] });
 
 /* ---------- events ---------- */
+/* fold one task row down to its title (shared with the Tasks view, remembered on this device) */
+function srFoldAll(on) {
+  srTasks().forEach(t => (on ? collapsed.add(t.id) : collapsed.delete(t.id)));
+  saveCollapsed(); fillStatus();
+}
+function syncSrFoldBtn() {
+  const b = $('#srFoldTasks'); if (!b) return;
+  const open = srTasks().some(t => !collapsed.has(t.id));
+  b.innerHTML = `${ic(open ? 'chevron' : 'right')}<span>${open ? 'Collapse tasks' : 'Expand tasks'}</span>`;
+  b.dataset.state = open ? 'open' : 'closed';
+}
 document.addEventListener('click', e => {
   if (state.page !== 'manager') return;
+  const ff = e.target.closest('[data-fold]');
+  if (ff) { const id = ff.dataset.fold; if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id); saveCollapsed(); return fillStatus(); }
+  if (e.target.closest('#srFoldTasks')) return srFoldAll($('#srFoldTasks').dataset.state === 'open');
   if (e.target.closest('#srMore')) { SR.days += 14; return fillStatus(); }
   const fa = e.target.closest('[data-foldall]');
   if (fa) {

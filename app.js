@@ -309,6 +309,27 @@ const pick = { on: false, ids: new Set(), last: null };
 const pickable = () => state.page === 'tasks' && (state.view === 'list' || state.view === 'board');
 const pickVisible = () => (pickable() ? filtered() : []);
 const pickedTasks = () => tasks.filter(t => pick.ids.has(t.id));
+/* ---------------- collapse a task to a single title row ---------------- */
+// Which tasks are folded shut is remembered on this device (set of task ids).
+const collapsed = new Set();
+try { JSON.parse(localStorage.getItem('collapsedTasks') || '[]').forEach(id => collapsed.add(id)); } catch {}
+const saveCollapsed = () => { try { localStorage.setItem('collapsedTasks', JSON.stringify([...collapsed])); } catch {} };
+function toggleCollapse(id) {
+  if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+  saveCollapsed(); render();
+}
+function foldAll(on) {   // collapse / expand every task currently on screen
+  const vis = pickable() ? filtered() : tasks;
+  vis.forEach(t => (on ? collapsed.add(t.id) : collapsed.delete(t.id)));
+  saveCollapsed(); render();
+}
+// true when at least one visible task is still open (so the button offers "Collapse all")
+const anyExpanded = () => (pickable() ? filtered() : tasks).some(t => !collapsed.has(t.id));
+function syncFoldAllBtn() {
+  const b = $('#btnFoldAll'); if (!b) return;
+  const open = anyExpanded();
+  b.innerHTML = `${ic(open ? 'chevron' : 'right')}<span>${open ? 'Collapse all tasks' : 'Expand all tasks'}</span>`;
+}
 function setPickMode(on) {
   if (on && window.VIEW_ONLY) return GSheet.blocked();
   pick.on = on; pick.ids.clear(); pick.last = null;
@@ -538,6 +559,7 @@ const ICONS = {
   rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
   move: '<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
 };
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
@@ -594,9 +616,11 @@ function cardHTML(t) {
       : btn('pending', '', 'undo', 'Reopen');
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
-  return `<article class="card p-${t.prio} s-${t.status}${t.color ? ' tinted' : ''}${picked ? ' picked' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${t.color ? `--card-tint:${t.color};` : ''}${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+  const isCol = collapsed.has(t.id);
+  return `<article class="card p-${t.prio} s-${t.status}${t.color ? ' tinted' : ''}${picked ? ' picked' : ''}${isCol ? ' collapsed' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${t.color ? `--card-tint:${t.color};` : ''}${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
-    <div class="card-top">
+    <div class="card-top" data-title="${esc(t.title || t.text || 'Task #' + t.no)}">
+      <button class="card-fold" data-act="fold" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button>
       <span class="no">#${t.no}</span>
       <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>
       <span class="chip stat s-${t.status}">${ic(STATUS_ICON[t.status])}${STATUS_LABEL[t.status]}</span>
@@ -713,6 +737,7 @@ function render() {
   History.check();                 // anything changed or removed without save() is recorded too
   renderStats();
   renderPickBar();
+  syncFoldAllBtn();
   if (state.page !== 'tasks') { if (typeof renderPage === 'function') renderPage(); if (openId) renderModal(); return; }
   const list = filtered();
   if (state.view === 'excel') renderExcel(list);
@@ -1360,6 +1385,7 @@ function bind() {
     const act = e.target.closest('[data-act]');
     if (act) {
       e.stopPropagation();
+      if (act.dataset.act === 'fold') return toggleCollapse(t.id);
       if (act.dataset.act === 'copy') return copyText(t);
       if (act.dataset.act === 'color') return openColorMenu(t, act);
       if (act.dataset.act === 'flag') { t.verify = !t.verify; if (!t.verify) delete t.verify; log(t, t.verify ? 'Flagged: deploy & online test pending' : 'Cleared deploy/test flag', 'edit'); save(t); render(); return; }
@@ -1377,6 +1403,7 @@ function bind() {
   // select many
   $('#btnSelect').onclick = () => setPickMode(!pick.on);
   $('#btnRearrange').onclick = () => setRearrange(!state.rearrange);
+  $('#btnFoldAll').onclick = () => foldAll(anyExpanded());
   $('#pkAll').onchange = pickAll;
   $('#pkDone').onclick = () => doneMany(pickedTasks());
   $('#pkEdit').onclick = openBulkEdit;

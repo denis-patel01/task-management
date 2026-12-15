@@ -1176,6 +1176,39 @@ body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(
 .quick .quick-fields textarea { font-size: 15px; font-weight: 400; min-height: 40px; padding-top: 4px; }
 .card .title { font-size: 15.5px; font-weight: 700; line-height: 1.35; color: var(--text); letter-spacing: -.01em; margin: 2px 0 2px; overflow-wrap: anywhere; }
 .card .text.desc { font-size: 13.5px; color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Fold a task down to just its header + title. The little caret on every card toggles one;
+   the toolbar button folds/unfolds them all. */
+.card-fold {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  padding: 0; margin-right: 2px; border: 0; border-radius: 7px; background: transparent;
+  color: var(--muted); cursor: pointer; flex: 0 0 auto;
+  transition: transform .18s ease, background .15s, color .15s;
+}
+.card-fold:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); }
+.card-fold .ic { width: 17px; height: 17px; }
+.card.collapsed .card-fold { transform: rotate(-90deg); }
+/* Collapsed: keep the header row + the title, hide the body. */
+.card.collapsed > .title,
+.card.collapsed > .text,
+.card.collapsed > .card-steps,
+.card.collapsed > .card-notes,
+.card.collapsed > .thumbs,
+.card.collapsed > .card-foot { display: none; }
+.card.collapsed { padding-top: 11px; padding-bottom: 11px; }
+.card.collapsed .card-top { margin-bottom: 0; }
+/* Show the title inline in the header row so a collapsed task is a single strip. */
+.card.collapsed .card-top::after {
+  content: attr(data-title); order: 5; flex: 1 1 100%;
+  font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px;
+}
+@media (min-width: 620px) {
+  .card.collapsed .card-top { flex-wrap: nowrap; }
+  .card.collapsed .card-top .spacer { display: none; }
+  .card.collapsed .card-top::after { flex: 1 1 auto; order: 3; margin-top: 0; min-width: 0; }
+  .card.collapsed .card-top .time { order: 6; flex: 0 0 auto; }
+}
 #modal .m-title {
   width: 100%; font: inherit; font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: -.01em;
   border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 8px 10px; margin: 0 0 6px;

@@ -74,6 +74,19 @@
 .sr-title { font-size: 14.5px; font-weight: 700; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
 .sr-no { font-size: 12px; font-weight: 800; color: var(--muted); margin-right: 7px; }
 .sr-row.s-done .sr-title { color: var(--text-2); }
+/* Fold a task row to just its title; the caret toggles one, "Collapse tasks" toggles all. */
+.sr-fold {
+  display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  padding: 0; margin-right: 5px; vertical-align: -4px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer;
+  transition: transform .18s ease, background .15s, color .15s;
+}
+.sr-fold:hover { background: color-mix(in srgb, var(--s) 18%, transparent); color: var(--s-ink); }
+.sr-fold svg { width: 15px; height: 15px; }
+.sr-row.collapsed .sr-fold { transform: rotate(-90deg); }
+.sr-row.collapsed .sr-meta,
+.sr-row.collapsed .sr-note,
+.sr-row.collapsed .sr-side { display: none; }
 .sr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
 .sr-when { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .sr-when svg { width: 13px; height: 13px; }
