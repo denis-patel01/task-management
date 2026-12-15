@@ -1430,12 +1430,15 @@ function bind() {
     const th = e.target.closest('[data-img]'); if (th) showImage(t.images[+th.dataset.img]);
   };
   const addNote = () => {
-    const v = $('#mNote').value.trim(); if (!v) return;
+    const v = $('#mNote').value.replace(/\r\n?/g, '\n').trim(); if (!v) return;   // line breaks, bullets, spacing kept as typed/pasted
     const t = current(); (t.notes ||= []).push({ at: now(), text: v }); save(t);
-    $('#mNote').value = ''; render();
+    $('#mNote').value = ''; growNote($('#mNote')); render();
   };
+  // the note box grows with its text (up to a limit), so a pasted message is shown with its lines
+  const growNote = ta => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + 'px'; };
+  $('#mNote').addEventListener('input', e => growNote(e.target));
   $('#mNoteAdd').onclick = addNote;
-  $('#mNote').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addNote(); } });
+  $('#mNote').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addNote(); } });
   $('#mNotes').addEventListener('click', e => {
     const b = e.target.closest('[data-note]'); if (!b) return;
     const row = b.closest('.note'); const i = +row.dataset.ni;
@@ -1444,11 +1447,11 @@ function bind() {
     if (act === 'edit') {
       noteEdit = i; render();
       const ta = $('#mNotes').querySelector('.note-edit');
-      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      if (ta) { ta.style.height = Math.min(ta.scrollHeight + 2, 420) + 'px'; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     } else if (act === 'cancel') {
       noteEdit = null; render();
     } else if (act === 'save') {
-      const v = row.querySelector('.note-edit').value.trim();
+      const v = row.querySelector('.note-edit').value.replace(/\r\n?/g, '\n').trim();
       if (!v) { if (confirm('Note is empty — delete it?')) { t.notes.splice(i, 1); log(t, `Note deleted: ${n.text}`); save(t); } noteEdit = null; render(); return; }
       if (v !== n.text) { log(t, `Note edited: ${n.text} → ${v}`); n.text = v; n.editedAt = now(); save(t); }
       noteEdit = null; render();
