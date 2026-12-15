@@ -1475,6 +1475,14 @@ body.viewer .card.mine { box-shadow: var(--shadow), inset 0 0 0 1px color-mix(in
    Pure decoration — turns off by itself on 1 Jan, no data touched.
    ============================================================ */
 
+/* The header 🎄 on/off button (always visible so the theme can be switched any time) */
+.xmas-toggle { font-size: 15px; line-height: 1; }
+.xmas-toggle.on {
+  background: linear-gradient(135deg, color-mix(in srgb, #e23b3b 20%, var(--surface)), color-mix(in srgb, #1e9e5a 20%, var(--surface)));
+  border-color: color-mix(in srgb, #e23b3b 42%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, #e23b3b 13%, transparent);
+}
+
 /* Candy-cane ribbon pinned across the very top of the window */
 html.xmas body::before {
   content: ""; position: fixed; top: 0; left: 0; right: 0; height: 5px; z-index: 40; pointer-events: none;
