@@ -1599,6 +1599,35 @@ html.xmas .brand-name::after { display: inline-block; animation: xspin 6s linear
 }
 @keyframes xbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
+/* Falling Christmas objects — gifts, Santa, trees, snowmen, bells… */
+.xobj {
+  position: fixed; top: -8vh; line-height: 1; pointer-events: none; will-change: transform;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .28));
+  animation-name: xfall; animation-timing-function: linear; animation-iteration-count: infinite;
+}
+
+/* A decorated corner scene: tree + snowman + a stack of gifts (bottom-left, clear of the + button) */
+.xmas-scene {
+  position: fixed; left: 12px; bottom: 8px; z-index: 24; pointer-events: none;
+  display: flex; align-items: flex-end; gap: 1px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .3));
+}
+.xmas-scene .x-tree { font-size: 46px; animation: xbob 3.2s ease-in-out infinite; }
+.xmas-scene .x-snowman { font-size: 34px; animation: xbob 3.2s ease-in-out .5s infinite; }
+.xmas-scene .x-gifts { font-size: 24px; animation: xbob 3.2s ease-in-out .9s infinite; }
+
+/* Santa + reindeer sleigh gliding across the sky, over and over */
+.xmas-santa {
+  position: fixed; top: 84px; right: 0; z-index: 27; pointer-events: none; white-space: nowrap;
+  font-size: 30px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .3)); animation: xsanta 22s linear infinite;
+}
+@keyframes xsanta {
+  0%   { transform: translateX(14vw) translateY(0); opacity: 0; }
+  7%   { opacity: 1; }
+  50%  { transform: translateX(-55vw) translateY(-8px); }
+  93%  { opacity: 1; }
+  100% { transform: translateX(-125vw) translateY(0); opacity: 0; }
+}
+
 /* Festive primary buttons + a twinkling New-task button */
 html.xmas .primary, html.xmas .fab {
   background: linear-gradient(135deg, #e23b3b 0%, #c62f2f 42%, #1e9e5a 100%) !important;
@@ -1611,9 +1640,11 @@ html.xmas .fab { animation: xglow 2.9s ease-in-out infinite; }
   html.xmas .xmas-snow::before, html.xmas .xmas-snow::after,
   html.xmas .top::before, html.xmas .top::after, html.xmas body::before,
   html.xmas .logo, html.xmas .logo::after, html.xmas .brand-name::after,
-  html.xmas .xmas-greet, html.xmas .fab, .xflake { animation: none !important; }
+  html.xmas .xmas-greet, html.xmas .fab, .xflake, .xobj,
+  html.xmas .xmas-scene .x-tree, html.xmas .xmas-scene .x-snowman, html.xmas .xmas-scene .x-gifts { animation: none !important; }
 }
 @media print {
   html.xmas .xmas-snow, html.xmas .xsnow-layer, html.xmas .xmas-greet,
+  html.xmas .xmas-scene, html.xmas .xmas-santa,
   html.xmas body::before, html.xmas .top::before, html.xmas .top::after, html.xmas .logo::after { display: none !important; }
 }
