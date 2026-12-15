@@ -1188,7 +1188,8 @@ body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(
 .card-fold:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); }
 .card-fold .ic { width: 17px; height: 17px; }
 .card.collapsed .card-fold { transform: rotate(-90deg); }
-/* Collapsed: keep the header row + the title, hide the body. */
+/* Collapsed = ONE row with only the task number + title. Everything else is hidden:
+   description, notes, steps, screenshots, the action buttons, and every chip/status/time. */
 .card.collapsed > .title,
 .card.collapsed > .text,
 .card.collapsed > .card-steps,
@@ -1196,18 +1197,12 @@ body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(
 .card.collapsed > .thumbs,
 .card.collapsed > .card-foot { display: none; }
 .card.collapsed { padding-top: 11px; padding-bottom: 11px; }
-.card.collapsed .card-top { margin-bottom: 0; }
-/* Show the title inline in the header row so a collapsed task is a single strip. */
+.card.collapsed .card-top { flex-wrap: nowrap; margin-bottom: 0; min-width: 0; }
+.card.collapsed .card-top > *:not(.card-fold):not(.no) { display: none; }
 .card.collapsed .card-top::after {
-  content: attr(data-title); order: 5; flex: 1 1 100%;
+  content: attr(data-title); flex: 1 1 auto; min-width: 0;
   font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px;
-}
-@media (min-width: 620px) {
-  .card.collapsed .card-top { flex-wrap: nowrap; }
-  .card.collapsed .card-top .spacer { display: none; }
-  .card.collapsed .card-top::after { flex: 1 1 auto; order: 3; margin-top: 0; min-width: 0; }
-  .card.collapsed .card-top .time { order: 6; flex: 0 0 auto; }
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #modal .m-title {
   width: 100%; font: inherit; font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: -.01em;

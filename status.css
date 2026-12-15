@@ -84,9 +84,13 @@
 .sr-fold:hover { background: color-mix(in srgb, var(--s) 18%, transparent); color: var(--s-ink); }
 .sr-fold svg { width: 15px; height: 15px; }
 .sr-row.collapsed .sr-fold { transform: rotate(-90deg); }
+/* Collapsed = one row, title only: drop the chips, note, side info AND the status icon. */
+.sr-row.collapsed { grid-template-columns: 1fr; }
 .sr-row.collapsed .sr-meta,
 .sr-row.collapsed .sr-note,
-.sr-row.collapsed .sr-side { display: none; }
+.sr-row.collapsed .sr-side,
+.sr-row.collapsed .sr-ic { display: none; }
+.sr-row.collapsed .sr-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
 .sr-when { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .sr-when svg { width: 13px; height: 13px; }
