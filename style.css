@@ -1551,11 +1551,69 @@ html.xmas .logo { position: relative; }
 
 /* Festive logo for the view-only / manager hero avatar area stays untouched (readability first) */
 
-/* Be kind to motion-sensitive users and to the printer */
+/* ===== Amplified animation layer — make it unmistakably festive ===== */
+
+/* Big emoji snowflakes falling, swaying and spinning (built by xmas.js) */
+.xsnow-layer { position: fixed; inset: 0; z-index: 26; pointer-events: none; overflow: hidden; }
+.xflake {
+  position: fixed; top: -6vh; color: #fff; line-height: 1; will-change: transform;
+  text-shadow: 0 0 6px rgba(190, 225, 255, .9), 0 0 2px rgba(255, 255, 255, .9);
+  animation-name: xfall; animation-timing-function: linear; animation-iteration-count: infinite;
+}
+@keyframes xfall {
+  0%   { transform: translate3d(0, -6vh, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift, 0px), 112vh, 0) rotate(var(--spin, 360deg)); }
+}
+
+/* The top candy-cane ribbon now slides */
+html.xmas body::before { animation: xribbon 10s linear infinite; }
+@keyframes xribbon { to { background-position: 124.5px 0; } }
+
+/* Light string: gentle twinkle PLUS a slow colour cycle so the bulbs shimmer through hues */
+html.xmas .top::before {
+  animation: xtwinkle 2.3s ease-in-out infinite, xhue 7s linear infinite;
+}
+html.xmas .top::after {
+  animation: xtwinkle 2.3s ease-in-out infinite, xhue 7s linear infinite;
+  animation-delay: 1s, -3.5s;
+}
+@keyframes xhue { to { filter: hue-rotate(360deg) drop-shadow(0 0 6px rgba(255, 190, 140, .7)); } }
+
+/* Santa hat sways on the logo; the logo itself pulses a warm red↔green glow */
+html.xmas .logo::after { transform-origin: 72% 88%; animation: xhat 3.4s ease-in-out infinite; }
+@keyframes xhat { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(-1deg); } }
+html.xmas .logo { animation: xglow 2.9s ease-in-out infinite; }
+@keyframes xglow {
+  0%, 100% { box-shadow: 0 8px 22px -6px rgba(226, 59, 59, .6); }
+  50%      { box-shadow: 0 10px 28px -4px rgba(30, 158, 90, .7); }
+}
+
+/* The ❄ by the brand name spins; a bobbing "Merry Christmas" pill sits under the greeting */
+html.xmas .brand-name::after { display: inline-block; animation: xspin 6s linear infinite; }
+@keyframes xspin { to { transform: rotate(360deg); } }
+.xmas-greet {
+  display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 5px;
+  padding: 2px 11px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #e23b3b, #1e9e5a); letter-spacing: .2px;
+  box-shadow: 0 5px 14px -4px rgba(226, 59, 59, .6); animation: xbob 2.1s ease-in-out infinite;
+}
+@keyframes xbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* Festive primary buttons + a twinkling New-task button */
+html.xmas .primary, html.xmas .fab {
+  background: linear-gradient(135deg, #e23b3b 0%, #c62f2f 42%, #1e9e5a 100%) !important;
+  box-shadow: 0 10px 26px -8px rgba(226, 59, 59, .65) !important;
+}
+html.xmas .fab { animation: xglow 2.9s ease-in-out infinite; }
+
+/* Keep the fun off for reduced-motion users and when printing */
 @media (prefers-reduced-motion: reduce) {
   html.xmas .xmas-snow::before, html.xmas .xmas-snow::after,
-  html.xmas .top::before, html.xmas .top::after { animation: none; }
+  html.xmas .top::before, html.xmas .top::after, html.xmas body::before,
+  html.xmas .logo, html.xmas .logo::after, html.xmas .brand-name::after,
+  html.xmas .xmas-greet, html.xmas .fab, .xflake { animation: none !important; }
 }
 @media print {
-  html.xmas .xmas-snow, html.xmas body::before, html.xmas .top::before, html.xmas .top::after, html.xmas .logo::after { display: none !important; }
+  html.xmas .xmas-snow, html.xmas .xsnow-layer, html.xmas .xmas-greet,
+  html.xmas body::before, html.xmas .top::before, html.xmas .top::after, html.xmas .logo::after { display: none !important; }
 }
