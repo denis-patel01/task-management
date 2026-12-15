@@ -1623,17 +1623,17 @@ html.xmas .brand-name::after { display: inline-block; animation: xspin 6s linear
 .xmas-scene .x-snowman { font-size: 34px; animation: xbob 3.2s ease-in-out .5s infinite; }
 .xmas-scene .x-gifts { font-size: 24px; animation: xbob 3.2s ease-in-out .9s infinite; }
 
-/* Santa + reindeer sleigh gliding across the sky, over and over */
+/* A big Santa stuck in the bottom-right corner, faint enough to read right through —
+   he sits above the + button and gently bobs so he stays noticeable without blocking anything. */
 .xmas-santa {
-  position: fixed; top: 84px; right: 0; z-index: 27; pointer-events: none; white-space: nowrap;
-  font-size: 30px; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .3)); animation: xsanta 22s linear infinite;
+  position: fixed; right: 14px; bottom: 86px; z-index: 23; pointer-events: none;
+  font-size: clamp(60px, 11vw, 116px); line-height: 1; opacity: .22;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .25));
+  animation: xsantabob 4.5s ease-in-out infinite;
 }
-@keyframes xsanta {
-  0%   { transform: translateX(14vw) translateY(0); opacity: 0; }
-  7%   { opacity: 1; }
-  50%  { transform: translateX(-55vw) translateY(-8px); }
-  93%  { opacity: 1; }
-  100% { transform: translateX(-125vw) translateY(0); opacity: 0; }
+@keyframes xsantabob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50%      { transform: translateY(-9px) rotate(3deg); }
 }
 
 /* Stockings hanging from the header like a mantelpiece, each swinging on its own little string */
@@ -1664,7 +1664,7 @@ html.xmas .fab { animation: xglow 2.9s ease-in-out infinite; }
   html.xmas .xmas-snow::before, html.xmas .xmas-snow::after,
   html.xmas .top::before, html.xmas .top::after, html.xmas body::before,
   html.xmas .logo, html.xmas .logo::after, html.xmas .brand-name::after,
-  html.xmas .xmas-greet, html.xmas .fab, .xflake, .xobj, .xmas-stockings .x-sock,
+  html.xmas .xmas-greet, html.xmas .fab, .xflake, .xobj, .xmas-stockings .x-sock, .xmas-santa,
   html.xmas .xmas-scene .x-tree, html.xmas .xmas-scene .x-snowman, html.xmas .xmas-scene .x-gifts { animation: none !important; }
 }
 @media print {

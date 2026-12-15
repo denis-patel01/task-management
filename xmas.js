@@ -58,14 +58,12 @@
     scene.innerHTML = '<span class="x-tree">🎄</span><span class="x-snowman">⛄</span><span class="x-gifts">🎁🎁</span>';
     document.body.appendChild(scene);
 
-    // Santa + reindeer sleigh flying across the sky (skip for reduced-motion)
-    if (!reduce) {
-      const santa = document.createElement('div');
-      santa.className = 'xmas-santa';
-      santa.setAttribute('aria-hidden', 'true');
-      santa.textContent = '🦌🛷🎅';
-      document.body.appendChild(santa);
-    }
+    // A big Santa stuck in the corner at low opacity — content stays readable through him
+    const santa = document.createElement('div');
+    santa.className = 'xmas-santa';
+    santa.setAttribute('aria-hidden', 'true');
+    santa.textContent = '🎅';
+    document.body.appendChild(santa);
 
     // a row of colourful stockings hanging from the header
     const top = document.querySelector('.top');
