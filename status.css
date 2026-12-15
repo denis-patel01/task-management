@@ -83,7 +83,7 @@
 .sr-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 8px; padding: 7px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2);
   background: color-mix(in srgb, #f59e0b 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, #f59e0b 25%, transparent); }
 .sr-note svg { width: 13px; height: 13px; margin-top: 2px; color: #d97706; flex: none; }
-.sr-note > .rich { flex: 1; min-width: 0; }
+.sr-note > .nfold-body { flex: 1; min-width: 0; }
 
 .sr-side { display: flex; align-items: center; gap: 14px; }
 .sr-steps { display: flex; align-items: center; gap: 8px; }

@@ -136,3 +136,58 @@ const RichNote = (() => {
 
   return { clean, toText, view, editable, read, toolbar, enterSaves };
 })();
+
+/* ---------- folded notes: only the first line shows until you click it ----------
+   Default: every note folded (remembered on this device via "Expand all notes"). A click on one note opens or
+   folds just that note; the Expand/Collapse-all button resets them all.  Used on task cards and the Manager view. */
+const NoteFold = (() => {
+  const LS = 'notesOpen';
+  let allOpen = localStorage.getItem(LS) === '1';
+  const own = new Map();                                          // note key → true/false, set by a click on that note
+  const key = (t, n) => `${t.id}:${n.at}`;
+  const isOpen = k => (own.has(k) ? own.get(k) : allOpen);
+  const looksLong = n => /\n/.test(n?.text || '') || (n?.text || '').length > 110;
+  /** attributes for a note's wrapper element */
+  const attrs = (t, n, cls = '') => { const k = key(t, n); return `data-nkey="${k}" class="${cls} nfold ${isOpen(k) ? 'open' : 'folded'}${looksLong(n) ? ' long' : ''}"`; };
+  const ind = () => `<span class="nfold-ind" aria-hidden="true"></span>`;
+  const btn = (extra = '') => `<button type="button" class="soft-btn small nfold-all ${extra}" data-nfold-all title="Show every note in full, or only its first line"></button>`;
+  function sync() {
+    const want = allOpen ? 'open' : 'closed';
+    $$('[data-nfold-all]').forEach(b => {
+      if (b.dataset.state === want) return;                      // unchanged: touching it would wake the redraw watcher again
+      b.dataset.state = want;
+      b.innerHTML = allOpen ? `${ic('left')}<span>Collapse all notes</span>` : `${ic('right')}<span>Expand all notes</span>`;
+      b.classList.toggle('on', allOpen);
+    });
+  }
+  /** a folded note that is not obviously long may still wrap past one line: mark it so it shows "more" */
+  function measure() {
+    $$('.nfold.folded:not(.long)').forEach(el => { const b = el.querySelector('.nfold-body'); if (b && b.scrollHeight > b.clientHeight + 2) el.classList.add('long'); });
+    sync();
+  }
+  function setOne(el, open) {
+    own.set(el.dataset.nkey, open);
+    el.classList.toggle('open', open); el.classList.toggle('folded', !open);
+    if (open) el.classList.add('long');
+  }
+  document.addEventListener('click', e => {
+    const all = e.target.closest('[data-nfold-all]');
+    if (all) {
+      e.stopPropagation(); e.preventDefault();
+      allOpen = !allOpen; own.clear(); localStorage.setItem(LS, allOpen ? '1' : '0');
+      $$('.nfold').forEach(el => { el.classList.toggle('open', allOpen); el.classList.toggle('folded', !allOpen); });
+      sync();                                                     // label now, not on the next frame
+      return requestAnimationFrame(measure);
+    }
+    const el = e.target.closest('.nfold'); if (!el) return;
+    if (e.target.closest('a')) { e.stopPropagation(); return; }     // a link in a note opens; the task does not
+    if (getSelection()?.toString() && el.contains(getSelection().anchorNode)) return e.stopPropagation();   // selecting text to copy
+    e.stopPropagation(); e.preventDefault();                       // open/fold this note only — not the task
+    if (el.classList.contains('folded') && !el.classList.contains('long')) return;   // a one-line note: nothing to unfold
+    setOne(el, el.classList.contains('folded'));
+  }, true);
+  // re-check after the page redraws cards
+  let raf = 0;
+  new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); }).observe(document.documentElement, { childList: true, subtree: true });
+  return { attrs, ind, btn, sync, measure };
+})();

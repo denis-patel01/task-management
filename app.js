@@ -565,8 +565,8 @@ function cardHTML(t) {
     + ((t.images || []).length > 4 ? `<span class="muted">+${t.images.length - 4} more</span>` : '');
   const notes = (t.notes || []).slice().reverse();
   const noteBlock = notes.length ? `<div class="card-notes" title="${notes.length} note${notes.length > 1 ? 's' : ''} on this task">
-      <div class="card-notes-head">${ic('msg')}<b>${notes.length === 1 ? 'Note' : notes.length + ' notes & updates'}</b></div>
-      ${notes.slice(0, 3).map(n => `<div class="cnote"><span class="cnote-dot"></span><div class="cnote-txt">${RichNote.view(n)}</div><span class="cnote-at">${ago(n.at)}</span></div>`).join('')}
+      <div class="card-notes-head">${ic('msg')}<b>${notes.length === 1 ? 'Note' : notes.length + ' notes & updates'}</b><span class="cnote-hint">· click a note to open it</span></div>
+      ${notes.slice(0, 3).map(n => `<div ${NoteFold.attrs(t, n, 'cnote')}><span class="cnote-dot"></span><div class="cnote-txt nfold-body">${RichNote.view(n)}</div>${NoteFold.ind()}<span class="cnote-at">${ago(n.at)}</span></div>`).join('')}
       ${notes.length > 3 ? `<div class="cnote-more">+${notes.length - 3} more — open the task to see all</div>` : ''}
     </div>` : '';
   const tools = window.VIEW_ONLY ? '' :

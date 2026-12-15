@@ -133,7 +133,7 @@ function logRow({ t, kinds, notes }) {
     <div class="sr-main">
       <div class="sr-title"><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${ageChip(t)}${chips(t)}</div>
-      ${notes.length ? `<div class="sr-note">${ic('msg')}${RichNote.view(notes[notes.length - 1])}</div>` : ''}
+      ${notes.length ? `<div ${NoteFold.attrs(t, notes[notes.length - 1], 'sr-note')}>${ic('msg')}<div class="nfold-body">${RichNote.view(notes[notes.length - 1])}</div>${NoteFold.ind()}</div>` : ''}
     </div>
   </article>`;
 }
@@ -151,7 +151,7 @@ function openRow(t) {
         ${t.verify ? `<span class="chip verify">${ic('rocket')}Deploy &amp; test pending</span>` : ''}
         ${t.who ? `<span class="sr-ask">asked by <b>${esc(t.who)}</b></span>` : ''}
       </div>
-      ${lastNote ? `<div class="sr-note">${ic('msg')}${RichNote.view(lastNote)}</div>` : ''}
+      ${lastNote ? `<div ${NoteFold.attrs(t, lastNote, 'sr-note')}>${ic('msg')}<div class="nfold-body">${RichNote.view(lastNote)}</div>${NoteFold.ind()}</div>` : ''}
     </div>
     <div class="sr-side">
       ${s.n ? `<div class="sr-steps" title="${s.sd} of ${s.n} steps done"><span class="sr-ring" style="--pct:${s.pct}"><b>${s.pct}%</b></span><span class="muted">${s.sd}/${s.n}</span></div>` : ''}
@@ -194,6 +194,7 @@ function renderStatus() {
         <div class="search sr-search">${ic('search')}<input id="srQ" type="search" placeholder="Search tasks, steps, notes…" value="${esc(SR.q)}" autocomplete="off"></div>
         <select id="srPerson" class="select" title="Whose work"><option value="">Everyone</option>${allDevs.map(n => `<option ${n === person ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <select id="srModule" class="select" title="Module / project"><option value="">All modules</option>${allMods.map(n => `<option ${n === SR.module ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        ${NoteFold.btn()}
         <select id="srPrio" class="select" title="Priority"><option value="">All priorities</option>${PRIO_ORDER.map(p => `<option value="${p}" ${p === SR.prio ? 'selected' : ''}>${PRIO_LABEL[p]}</option>`).join('')}</select>
       </div>
     </section>
