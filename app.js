@@ -433,8 +433,11 @@ function filtered() {
     return true;
   });
   if (state.status === 'done' && state.sort === 'prio') return list.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
-  const by = SORTS[state.sort] || SORTS.prio, busy = t => (t.status === 'progress' ? 0 : 1);
-  return list.sort((a, b) => busy(a) - busy(b) || by(a, b));   // tasks being worked on always come first
+  const by = SORTS[state.sort] || SORTS.prio;
+  // "Smart" (prio) sort floats in-progress tasks to the top; but when you pick an explicit
+  // order like Newest / Oldest / Due, honour it exactly — don't reshuffle by status.
+  if (state.sort === 'prio') { const busy = t => (t.status === 'progress' ? 0 : 1); return list.sort((a, b) => busy(a) - busy(b) || by(a, b)); }
+  return list.sort(by);
 }
 const posOf = t => (typeof t.pos === 'number' ? t.pos : t.createdAt); // "My order": where you dragged it
 const SORTS = {
