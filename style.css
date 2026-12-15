@@ -1562,7 +1562,7 @@ html.xmas .logo { position: relative; }
 /* ===== Amplified animation layer — make it unmistakably festive ===== */
 
 /* Big emoji snowflakes falling, swaying and spinning (built by xmas.js) */
-.xsnow-layer { position: fixed; inset: 0; z-index: 26; pointer-events: none; overflow: hidden; }
+.xsnow-layer, .utt-layer { position: fixed; inset: 0; z-index: 26; pointer-events: none; overflow: hidden; }
 .xflake {
   position: fixed; top: -6vh; color: #fff; line-height: 1; will-change: transform;
   text-shadow: 0 0 6px rgba(190, 225, 255, .9), 0 0 2px rgba(255, 255, 255, .9);
@@ -1672,3 +1672,109 @@ html.xmas .fab { animation: xglow 2.9s ease-in-out infinite; }
   html.xmas .xmas-scene, html.xmas .xmas-santa, html.xmas .xmas-stockings,
   html.xmas body::before, html.xmas .top::before, html.xmas .top::after, html.xmas .logo::after { display: none !important; }
 }
+
+/* ============================================================
+   🪁 UTTARAYAN / MAKAR SANKRANTI THEME  (html.uttrayan)
+   Kite festival — bright, rainbow-coloured, packed with objects.
+   ============================================================ */
+
+/* Vibrant festive-sky wash */
+html.uttrayan .bg-glow {
+  background:
+    radial-gradient(900px 540px at 0% -8%, rgba(255, 87, 34, .22), transparent 60%),
+    radial-gradient(820px 560px at 100% -6%, rgba(233, 30, 99, .20), transparent 60%),
+    radial-gradient(760px 520px at 50% 118%, rgba(255, 193, 7, .22), transparent 62%),
+    radial-gradient(640px 520px at 86% 62%, rgba(3, 169, 244, .16), transparent 60%),
+    radial-gradient(640px 520px at 14% 70%, rgba(76, 175, 80, .15), transparent 60%);
+}
+
+/* Rainbow ribbon sliding across the very top */
+html.uttrayan body::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; height: 5px; z-index: 40; pointer-events: none;
+  background: linear-gradient(90deg, #e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa, #ec407a, #e53935);
+  background-size: 200% 100%; animation: uttribbon 6s linear infinite; box-shadow: 0 1px 7px rgba(233, 30, 99, .35);
+}
+@keyframes uttribbon { to { background-position: 200% 0; } }
+
+/* Bunting — a line of swaying triangular flags under the header */
+html.uttrayan .top { position: relative; overflow: visible; border-bottom-color: color-mix(in srgb, #8e24aa 24%, var(--border)); }
+.utt-bunting {
+  position: absolute; left: 14px; right: 14px; bottom: -14px; z-index: 6; pointer-events: none;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  border-top: 2px solid color-mix(in srgb, #8e24aa 45%, transparent);
+}
+.utt-bunting span {
+  width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent;
+  border-top: 15px solid var(--c, #e53935); transform-origin: top center;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .22)); animation: uttflag 2.8s ease-in-out infinite;
+}
+@keyframes uttflag { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+/* Big colourful kites gliding right-to-left across the sky */
+.utt-kite { position: fixed; right: 0; z-index: 24; pointer-events: none; line-height: 1; animation: uttfly linear infinite; }
+@keyframes uttfly {
+  0%   { transform: translate(8vw, 0) rotate(-12deg); opacity: 0; }
+  7%   { opacity: 1; }
+  50%  { transform: translate(-48vw, -7vh) rotate(10deg); }
+  93%  { opacity: 1; }
+  100% { transform: translate(-112vw, 3vh) rotate(-12deg); opacity: 0; }
+}
+
+/* A big radiant sun stuck in the corner, low opacity so content reads through it */
+.utt-sun {
+  position: fixed; right: 6px; bottom: 84px; z-index: 23; pointer-events: none;
+  font-size: clamp(62px, 12vw, 122px); line-height: 1; opacity: .26;
+  filter: drop-shadow(0 0 18px rgba(255, 170, 0, .6)); animation: uttspin 30s linear infinite;
+}
+@keyframes uttspin { to { transform: rotate(360deg); } }
+
+/* Rainbow greeting pill + a swinging kite by the brand name + a multi-colour logo glow */
+.utt-greet {
+  display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 5px;
+  padding: 2px 11px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; letter-spacing: .2px;
+  background: linear-gradient(90deg, #e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa); background-size: 200% 100%;
+  box-shadow: 0 5px 14px -4px rgba(233, 30, 99, .5); animation: uttribbon 5s linear infinite, xbob 2.1s ease-in-out infinite;
+}
+html.uttrayan .brand-name::after { content: " 🪁"; font-size: .9em; display: inline-block; animation: xswing 3s ease-in-out infinite; }
+html.uttrayan .logo { animation: uttglow 3s ease-in-out infinite; }
+@keyframes uttglow {
+  0%, 100% { box-shadow: 0 8px 22px -6px rgba(233, 30, 99, .6); }
+  33%      { box-shadow: 0 9px 24px -5px rgba(255, 152, 0, .65); }
+  66%      { box-shadow: 0 9px 24px -5px rgba(30, 136, 229, .6); }
+}
+
+/* Warm festival-coloured primary + New-task buttons */
+html.uttrayan .primary, html.uttrayan .fab {
+  background: linear-gradient(135deg, #ff5722 0%, #e91e63 46%, #ff9800 100%) !important;
+  box-shadow: 0 10px 26px -8px rgba(233, 30, 99, .6) !important;
+}
+html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.uttrayan body::before, html.uttrayan .utt-bunting span, .utt-sun, .utt-kite, .utt-greet,
+  html.uttrayan .brand-name::after, html.uttrayan .logo, html.uttrayan .fab, .utt-layer .xobj { animation: none !important; }
+}
+@media print {
+  html.uttrayan body::before, html.uttrayan .utt-bunting, .utt-sun, .utt-kite, .utt-greet, .utt-layer { display: none !important; }
+}
+
+/* ============ Theme picker menu (header) ============ */
+.theme-pick { font-size: 15px; line-height: 1; }
+.theme-menu {
+  position: fixed; top: 60px; right: 14px; z-index: 200; display: none; flex-direction: column;
+  min-width: 190px; padding: 6px; border-radius: 14px; background: var(--surface);
+  border: 1px solid var(--border-2); box-shadow: var(--shadow-lg);
+}
+.theme-menu.open { display: flex; animation: tmpop .14s ease; }
+@keyframes tmpop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.theme-menu .tm-head { font-size: 10.5px; font-weight: 800; color: var(--muted); padding: 5px 11px 7px; text-transform: uppercase; letter-spacing: .5px; }
+.theme-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: 0;
+  border-radius: 10px; background: transparent; color: var(--text); font-weight: 600; font-size: 13.5px; text-align: left;
+}
+.theme-menu button:hover { background: var(--surface-3); }
+.theme-menu button .tm-ico { font-size: 16px; width: 20px; text-align: center; }
+.theme-menu button .tm-label { flex: 1; }
+.theme-menu button .tm-check { opacity: 0; color: var(--brand); font-weight: 800; }
+.theme-menu button.sel { background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); }
+.theme-menu button.sel .tm-check { opacity: 1; }

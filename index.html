@@ -14,15 +14,26 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
   document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  // 🎄 Festive look: on automatically through 31 Dec 2026 (off on its own after). The header's
-  // 🎄 button sets a manual On/Off choice that is remembered and overrides the date.
+  // 🎄🪁 Festival overlay chosen from the header Theme menu (saved as 'festival'); if never set,
+  // it auto-picks Christmas through 31 Dec 2026 and Uttarayan around 10–15 Jan 2027, else none.
   (function () {
-    var ov = localStorage.getItem('xmas');
-    var on = ov ? ov === 'on' : (new Date() <= new Date(2026, 11, 31, 23, 59, 59, 999));
-    if (on) document.documentElement.classList.add('xmas');
+    var f = localStorage.getItem('festival');
+    if (f === null) {
+      var legacy = localStorage.getItem('xmas');            // migrate the old on/off christmas flag
+      if (legacy === 'on') f = 'xmas';
+      else if (legacy === 'off') f = '';
+      else {
+        var now = new Date();
+        if (now <= new Date(2026, 11, 31, 23, 59, 59, 999)) f = 'xmas';
+        else if (now >= new Date(2027, 0, 10) && now <= new Date(2027, 0, 15, 23, 59, 59, 999)) f = 'uttrayan';
+        else f = '';
+      }
+    }
+    if (f === 'xmas') document.documentElement.classList.add('xmas');
+    else if (f === 'uttrayan') document.documentElement.classList.add('uttrayan');
   })();
 </script>
-<link rel="stylesheet" href="style.css?v=77">
+<link rel="stylesheet" href="style.css?v=78">
 <link rel="stylesheet" href="mom.css?v=60">
 <link rel="stylesheet" href="controls.css?v=19">
 <link rel="stylesheet" href="status.css?v=12">
@@ -55,7 +66,7 @@
     <button class="hdr-btn icon hide-sm" id="btnImport" title="Restore from a backup file"><i data-ic="upload"></i></button>
     <input type="file" id="importFile" accept=".json" hidden>
     <button class="hdr-btn icon" id="btnHistory" title="History — every change, delete and sync (only you can see this)"><i data-ic="clock"></i></button>
-    <button class="hdr-btn icon xmas-toggle" id="btnXmas" title="Christmas theme on/off" aria-label="Toggle Christmas theme" aria-pressed="false">🎄</button>
+    <button class="hdr-btn icon theme-pick" id="btnThemeMenu" title="Theme — Light · Dark · Christmas · Uttarayan" aria-haspopup="menu" aria-label="Theme">🎄</button>
     <button class="hdr-btn icon" id="btnTheme" title="Switch dark / light"><i data-ic="moon"></i></button>
     <button class="hdr-btn icon hide-sm" id="btnHelp" title="Help & shortcuts"><i data-ic="help"></i></button>
   </div>
@@ -388,6 +399,6 @@
 <script src="views.js?v=51"></script>
 <script src="status.js?v=13"></script>
 <script src="mom.js?v=60"></script>
-<script src="xmas.js?v=5"></script>
+<script src="xmas.js?v=6"></script>
 </body>
 </html>
