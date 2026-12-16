@@ -340,6 +340,7 @@ function setGroup(on) {
   render();
 }
 function groupedListHTML(list) {
+  let sr = 0;   // running serial continues down the whole list, across the status sections
   return STATUS_GROUPS
     .map(([s, label]) => [s, label, list.filter(t => t.status === s)])
     .filter(([, , items]) => items.length)
@@ -350,7 +351,7 @@ function groupedListHTML(list) {
           <span class="lg-caret">${ic('chevron')}</span><span class="dot"></span>
           <span class="lg-name">${label}</span><span class="lg-count">${items.length}</span>
         </button>
-        <div class="lg-body">${items.map(cardHTML).join('')}</div>
+        <div class="lg-body">${items.map(t => cardHTML(t, ++sr)).join('')}</div>
       </div>`;
     }).join('');
 }
@@ -622,7 +623,7 @@ function avatar(name) {
 }
 const seen = new Set(); // cards already shown once (so only new ones animate in)
 
-function cardHTML(t) {
+function cardHTML(t, sr) {
   const fresh = !seen.has(t.id); seen.add(t.id);
   const days = Math.floor((now() - t.createdAt) / 864e5);
   const chips = [
@@ -674,6 +675,7 @@ function cardHTML(t) {
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top" data-title="${esc(t.title || t.text || 'Task #' + t.no)}">
       <button class="card-fold" data-act="fold" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button>
+      ${sr ? `<span class="task-sr" title="Serial number in this list">${sr}</span>` : ''}
       <span class="no">#${t.no}</span>
       <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>
       <span class="chip stat s-${t.status}">${ic(STATUS_ICON[t.status])}${STATUS_LABEL[t.status]}</span>
@@ -801,14 +803,14 @@ function render() {
   else if (state.view === 'notepad') renderNotepad(list);
   else if (state.view === 'list') {
     $('#list').classList.toggle('grouped', listGrouped() && list.length > 0);
-    $('#list').innerHTML = list.length ? (listGrouped() ? groupedListHTML(list) : list.map(cardHTML).join(''))
+    $('#list').innerHTML = list.length ? (listGrouped() ? groupedListHTML(list) : list.map((t, i) => cardHTML(t, i + 1)).join(''))
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
         ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
         : '<b>No tasks yet</b>Type above, or just press <kbd>Ctrl</kbd> <kbd>V</kbd> to paste a screenshot.'}</div>`;
   } else {
     $$('#board .col').forEach(col => {
       const items = list.filter(t => t.status === col.dataset.s);
-      $('.col-body', col).innerHTML = items.map(cardHTML).join('');
+      $('.col-body', col).innerHTML = items.map((t, i) => cardHTML(t, i + 1)).join('');
       $('.count', col).textContent = items.length;
     });
   }

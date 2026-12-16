@@ -335,6 +335,9 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 
 .card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .no { font-weight: 800; font-size: 12px; color: var(--muted); margin-right: 2px; }
+/* Serial number (running 1,2,3… position in the current list) — shown on cards and manager rows */
+.task-sr { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 19px; padding: 0 6px; font-size: 11px; font-weight: 800; line-height: 1; color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent); border: 1px solid color-mix(in srgb, var(--brand) 26%, transparent); border-radius: 7px; flex-shrink: 0; }
+.sr-title .task-sr { margin-right: 6px; vertical-align: middle; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px;
   font-size: 11.5px; font-weight: 700; letter-spacing: .1px; white-space: nowrap;
@@ -1223,7 +1226,7 @@ body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(
 .card.collapsed > .card-foot { display: none; }
 .card.collapsed { padding-top: 11px; padding-bottom: 11px; }
 .card.collapsed .card-top { flex-wrap: nowrap; margin-bottom: 0; min-width: 0; }
-.card.collapsed .card-top > *:not(.card-fold):not(.no) { display: none; }
+.card.collapsed .card-top > *:not(.card-fold):not(.no):not(.task-sr) { display: none; }
 .card.collapsed .card-top::after {
   content: attr(data-title); flex: 1 1 auto; min-width: 0;
   font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.01em;

@@ -122,7 +122,7 @@ const chips = t => `${t.module ? `<span class="chip mod">${ic('folder')}${esc(t.
   <span class="chip prio p-${t.prio}"><span class="dot"></span>${PRIO_LABEL[t.prio]}</span>`;
 
 /* a task in the work log, with what was done on that day */
-function logRow({ t, kinds, notes }) {
+function logRow({ t, kinds, notes }, sr) {
   const tags = Object.keys(kinds).sort((a, b) => WORK[a].order - WORK[b].order).map(k => {
     const n = kinds[k], w = WORK[k];
     const label = k === 'step' && n > 1 ? `${n} steps done` : k === 'note' && n > 1 ? `${n} notes` : w.label;
@@ -132,7 +132,7 @@ function logRow({ t, kinds, notes }) {
   const isCol = typeof collapsed !== 'undefined' && collapsed.has(t.id);
   return `<article class="sr-row compact s-${t.status}${isCol ? ' collapsed' : ''}" data-open="${t.id}" tabindex="0">
     <div class="sr-main">
-      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
+      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button>${sr ? `<span class="task-sr" title="Serial number">${sr}</span>` : ''}<span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">${tags}<span class="sr-now s-${t.status}" title="Status today">now: ${now}</span>${ageChip(t)}${chips(t)}</div>
       ${notes.length ? `<div ${NoteFold.attrs(t, notes[notes.length - 1], 'sr-note')}>${ic('msg')}<div class="nfold-body">${RichNote.view(notes[notes.length - 1])}</div>${NoteFold.ind()}</div>` : ''}
     </div>
@@ -140,13 +140,13 @@ function logRow({ t, kinds, notes }) {
 }
 
 /* an open task (right column) */
-function openRow(t) {
+function openRow(t, sr) {
   const s = stepsInfo(t), devs = peopleOf(t), lastNote = (t.notes || []).slice(-1)[0];
   const isCol = typeof collapsed !== 'undefined' && collapsed.has(t.id);
   return `<article class="sr-row s-${t.status}${isCol ? ' collapsed' : ''}" data-open="${t.id}" tabindex="0">
     <span class="sr-ic">${ic(STATUS_ICON[t.status])}</span>
     <div class="sr-main">
-      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button><span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
+      <div class="sr-title"><button class="sr-fold" data-act2 data-fold="${t.id}" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button>${sr ? `<span class="task-sr" title="Serial number">${sr}</span>` : ''}<span class="sr-no">#${t.no}</span>${esc(taskLabel(t))}</div>
       <div class="sr-meta">
         <span class="sr-when">${ic('calendar')}<span>${srWhen(t)}</span></span>
         ${ageChip(t)}${chips(t)}
@@ -225,14 +225,14 @@ function fillStatus() {
       ${shown.map(({ d, items }, i) => { const h = dayHead(d), c = items.filter(x => x.kinds.done).length; return fold('log', 'd:' + d, i < OPEN_DAYS,
         `<b>${esc(h.label)}</b>${h.sub ? `<span class="muted">${esc(h.sub)}</span>` : ''}<span class="sr-dline"></span>
          <span class="muted">${plural(items.length, 'task')}${c ? ` · <b class="sr-dc">${c} completed</b>` : ''}</span>`,
-        `<div class="sr-list">${items.map(logRow).join('')}</div>`, 'sr-day'); }).join('')
+        `<div class="sr-list">${items.map((it, j) => logRow(it, j + 1)).join('')}</div>`, 'sr-day'); }).join('')
         || `<div class="sr-empty">${ic('sparkle')}<b>No work logged yet</b><span class="muted">Start or finish a task, finish a step, or write a note — it shows here on that day.</span></div>`}
       ${log.length > SR.days ? `<button class="soft-btn sr-more no-print" id="srMore">${ic('clock')}Show older days <span class="muted">(${log.length - SR.days} more)</span></button>` : ''}
     </section>`;
 
   const group = (s, key, title, list, none) => fold('open', key, true,
     `<span class="sr-subdot"></span><b>${title}</b><span class="sr-gcount">${list.length}</span><span class="sr-dline"></span>`,
-    `<div class="sr-list">${list.map(openRow).join('') || `<div class="sr-none muted">${none}</div>`}</div>`, `sr-sub-acc s-${s}`);
+    `<div class="sr-list">${list.map((t, i) => openRow(t, i + 1)).join('') || `<div class="sr-none muted">${none}</div>`}</div>`, `sr-sub-acc s-${s}`);
   const right = `
     <section class="sr-col">
       <header class="sr-chead s-progress"><span class="sr-gic">${ic('listChecks')}</span><div><h2>Open work</h2><span class="muted">In progress first, then up next · in my order</span></div>${foldBtn('open')}</header>
