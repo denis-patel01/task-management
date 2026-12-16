@@ -493,10 +493,10 @@ async function copyImage(src) {
 function filtered() {
   const q = state.q.toLowerCase();
   let list = tasks.filter(t => {
-    // Follow-up quarantine: a task you marked "follow" (waiting on someone) lives ONLY in the
-    // Follow-up tab and is hidden from every other view, so it stays out of sight until you act.
+    // Follow-up: a task you marked "follow" (waiting on someone) is hidden from the working tabs
+    // (Open / My Day / Urgent / Completed) but still appears in its own Follow-up tab AND in All.
     if (state.status === 'follow') { if (!t.follow) return false; }
-    else if (t.follow) return false;
+    else if (t.follow && state.status !== 'all') return false;
     // Stat tabs narrow BOTH list and board the same way, so the counts match. The only
     // difference: the plain "Open" tab hides done in the list, but the board keeps its
     // Completed column so finished work stays visible and draggable.
@@ -764,7 +764,7 @@ function renderStats() {
     kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
     ((follow || state.status === 'follow')
       ? kpi('k-follow', 'follow', 'bookmark', follow, 'Follow-up', 'Tasks you set aside, waiting on someone — hidden from the other tabs') : '') +
-    kpi('k-all', 'all', 'board', mine.length, 'All', 'Every task, done or not');
+    kpi('k-all', 'all', 'board', all.length, 'All', 'Every task — including Follow-up');
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
