@@ -49,7 +49,7 @@ const DB = (() => {
 
 let tasks = [];
 let journal = []; // one entry per day: { id: 'YYYY-MM-DD', learned, plan, notes }
-const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '', rearrange: false };
+const state = { page: 'tasks', status: 'open', prio: '', sort: 'prio', q: '', view: 'list', module: '', person: '', rearrange: false, group: true };
 const me = () => window.VIEW_OWNER || localStorage.getItem('me') || 'Me';
 let draft = { prio: 'medium', images: [], single: false, over: {} };
 let openId = null;
@@ -322,6 +322,37 @@ function foldAll(on) {   // collapse / expand every task currently on screen
   const vis = pickable() ? filtered() : tasks;
   vis.forEach(t => (on ? collapsed.add(t.id) : collapsed.delete(t.id)));
   saveCollapsed(); render();
+}
+
+/* ---- List view: group into Pending / In Progress / Completed sections (like the board) ---- */
+const STATUS_GROUPS = [['pending', 'Pending'], ['progress', 'In Progress'], ['done', 'Completed']];
+// which section headers are folded shut (whole group hidden); remembered between visits
+const groupShut = new Set();
+try { JSON.parse(localStorage.getItem('groupShut') || '[]').forEach(s => groupShut.add(s)); } catch {}
+const saveGroupShut = () => { try { localStorage.setItem('groupShut', JSON.stringify([...groupShut])); } catch {} };
+// group only in the plain List view, and not while dragging to reorder (drag needs the flat list)
+const listGrouped = () => state.group && state.view === 'list' && !state.rearrange;
+function toggleGroupShut(s) { if (groupShut.has(s)) groupShut.delete(s); else groupShut.add(s); saveGroupShut(); render(); }
+function setGroup(on) {
+  state.group = on;
+  try { localStorage.setItem('group', on ? '1' : '0'); } catch {}
+  $('#btnGroup')?.classList.toggle('sel', on);
+  render();
+}
+function groupedListHTML(list) {
+  return STATUS_GROUPS
+    .map(([s, label]) => [s, label, list.filter(t => t.status === s)])
+    .filter(([, , items]) => items.length)
+    .map(([s, label, items]) => {
+      const shut = groupShut.has(s);
+      return `<div class="lgroup${shut ? ' shut' : ''}" data-group="${s}">
+        <button type="button" class="lg-head s-${s}" data-gfold="${s}" aria-expanded="${!shut}" title="Hide or show this group">
+          <span class="lg-caret">${ic('chevron')}</span><span class="dot"></span>
+          <span class="lg-name">${label}</span><span class="lg-count">${items.length}</span>
+        </button>
+        <div class="lg-body">${items.map(cardHTML).join('')}</div>
+      </div>`;
+    }).join('');
 }
 // true when at least one visible task is still open (so the button offers "Collapse all")
 const anyExpanded = () => (pickable() ? filtered() : tasks).some(t => !collapsed.has(t.id));
@@ -748,7 +779,8 @@ function render() {
   if (state.view === 'excel') renderExcel(list);
   else if (state.view === 'notepad') renderNotepad(list);
   else if (state.view === 'list') {
-    $('#list').innerHTML = list.length ? list.map(cardHTML).join('')
+    $('#list').classList.toggle('grouped', listGrouped() && list.length > 0);
+    $('#list').innerHTML = list.length ? (listGrouped() ? groupedListHTML(list) : list.map(cardHTML).join(''))
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
         ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
         : '<b>No tasks yet</b>Type above, or just press <kbd>Ctrl</kbd> <kbd>V</kbd> to paste a screenshot.'}</div>`;
@@ -1165,6 +1197,7 @@ function setView(v) {
   if (pick.on && !pickable()) { pick.on = false; pick.ids.clear(); document.body.classList.remove('picking'); $('#btnSelect').classList.remove('sel'); }
   $$('.view-toggle button').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
   $('#list').hidden = v !== 'list'; $('#board').hidden = v !== 'board'; $('#notepad').hidden = v !== 'notepad'; $('#excel').hidden = v !== 'excel';
+  const gb = $('#btnGroup'); if (gb) gb.hidden = v !== 'list';   // grouping is a List-view option only
   localStorage.setItem('view', v);
   render();
 }
@@ -1379,11 +1412,12 @@ function bind() {
     const go = b.dataset.go;
     if (go === 'urgent') { setStatusTab('open'); state.prio = 'urgent'; $('#fPrio').value = 'urgent'; }
     else { setStatusTab(go); if (state.prio === 'urgent') { state.prio = ''; $('#fPrio').value = ''; } }
-    if (state.view === 'board' && go !== 'open' && go !== 'all') setView('list'); else render();
+    render();   // Board now honours every stat filter too, so stay in whichever view you're in
   };
 
   // cards (list + board share the same handler)
   const onCard = e => {
+    const gh = e.target.closest('[data-gfold]'); if (gh) { e.stopPropagation(); return toggleGroupShut(gh.dataset.gfold); }
     const card = e.target.closest('.card'); if (!card) return;
     const t = tasks.find(x => x.id === card.dataset.id); if (!t) return;
     if (pick.on) { e.stopPropagation(); return togglePick(t.id, e.shiftKey); }
@@ -1409,6 +1443,9 @@ function bind() {
   $('#btnSelect').onclick = () => setPickMode(!pick.on);
   $('#btnRearrange').onclick = () => setRearrange(!state.rearrange);
   $('#btnFoldAll').onclick = () => foldAll(anyExpanded());
+  try { if (localStorage.getItem('group') === '0') state.group = false; } catch {}
+  $('#btnGroup')?.classList.toggle('sel', state.group);
+  $('#btnGroup') && ($('#btnGroup').onclick = () => setGroup(!state.group));
   $('#pkAll').onchange = pickAll;
   $('#pkDone').onclick = () => doneMany(pickedTasks());
   $('#pkEdit').onclick = openBulkEdit;

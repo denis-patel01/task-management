@@ -268,6 +268,23 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 
 /* ============ task cards ============ */
 .list { display: grid; gap: 12px; }
+/* List view grouped into status sections (Pending / In Progress / Completed) */
+.list.grouped { gap: 18px; }
+.lgroup { display: grid; gap: 10px; }
+.lg-head {
+  display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; padding: 7px 12px;
+  background: color-mix(in srgb, var(--s) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--s) 24%, var(--border));
+  border-radius: 12px; cursor: pointer; font-size: 13.5px; font-weight: 800; color: var(--s-ink); text-align: left;
+  position: sticky; top: 6px; z-index: 3; backdrop-filter: blur(6px);
+}
+.lg-head:hover { background: color-mix(in srgb, var(--s) 15%, var(--surface)); }
+.lg-caret { display: inline-flex; transition: transform .18s ease; color: var(--s-ink); opacity: .9; }
+.lg-caret svg { width: 16px; height: 16px; }
+.lgroup.shut .lg-caret { transform: rotate(-90deg); }
+.lg-name { flex: 0 1 auto; }
+.lg-count { margin-left: auto; font-size: 12px; color: var(--s-ink); background: color-mix(in srgb, var(--s) 18%, var(--surface)); padding: 2px 11px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--s) 30%, transparent); }
+.lg-body { display: grid; gap: 12px; }
+.lgroup.shut .lg-body { display: none; }
 .empty {
   text-align: center; color: var(--muted); padding: 56px 20px; border: 2px dashed var(--border-2); border-radius: 22px; background: var(--surface-2);
 }
