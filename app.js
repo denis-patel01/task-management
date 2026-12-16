@@ -452,10 +452,15 @@ async function copyImage(src) {
 function filtered() {
   const q = state.q.toLowerCase();
   let list = tasks.filter(t => {
-    if (state.view !== 'board') {
-      if (state.status === 'open' && t.status === 'done') return false;
-      if (state.status === 'today' && !isMyDay(t)) return false;
-      if (!['open', 'all', 'today'].includes(state.status) && t.status !== state.status) return false;
+    // Stat tabs narrow BOTH list and board the same way, so the counts match. The only
+    // difference: the plain "Open" tab hides done in the list, but the board keeps its
+    // Completed column so finished work stays visible and draggable.
+    if (state.status === 'today') {
+      if (!isMyDay(t)) return false;
+    } else if (state.status === 'open') {
+      if (state.view !== 'board' && t.status === 'done') return false;
+    } else if (state.status !== 'all') {   // "Completed", or a specific status
+      if (t.status !== state.status) return false;
     }
     if (state.prio && t.prio !== state.prio) return false;
     if (state.module && (t.module || '') !== state.module) return false;
