@@ -354,6 +354,16 @@ function groupedListHTML(list) {
       </div>`;
     }).join('');
 }
+
+// Follow-up: set a task aside while you wait on someone (e.g. a stakeholder reply). It keeps
+// its status but disappears from every tab except Follow-up, so it's not "done" yet still hidden.
+function toggleFollow(t) {
+  t.follow = !t.follow;
+  if (!t.follow) delete t.follow;
+  log(t, t.follow ? 'Set aside to Follow-up (waiting on someone)' : 'Brought back from Follow-up', 'edit');
+  save(t); render();
+  if (window.toast) toast(t.follow ? `#${t.no} moved to Follow-up` : `#${t.no} back in your lists`, 'Undo', () => toggleFollow(t));
+}
 // true when at least one visible task is still open (so the button offers "Collapse all")
 const anyExpanded = () => (pickable() ? filtered() : tasks).some(t => !collapsed.has(t.id));
 function syncFoldAllBtn() {
@@ -483,6 +493,10 @@ async function copyImage(src) {
 function filtered() {
   const q = state.q.toLowerCase();
   let list = tasks.filter(t => {
+    // Follow-up quarantine: a task you marked "follow" (waiting on someone) lives ONLY in the
+    // Follow-up tab and is hidden from every other view, so it stays out of sight until you act.
+    if (state.status === 'follow') { if (!t.follow) return false; }
+    else if (t.follow) return false;
     // Stat tabs narrow BOTH list and board the same way, so the counts match. The only
     // difference: the plain "Open" tab hides done in the list, but the board keeps its
     // Completed column so finished work stays visible and draggable.
@@ -490,9 +504,9 @@ function filtered() {
       if (!isMyDay(t)) return false;
     } else if (state.status === 'open') {
       if (state.view !== 'board' && t.status === 'done') return false;
-    } else if (state.status !== 'all') {   // "Completed", or a specific status
+    } else if (state.status !== 'all' && state.status !== 'follow') {   // "Completed", or a specific status
       if (t.status !== state.status) return false;
-    }
+    }   // 'follow' and 'all' don't filter by status (follow tasks keep their own status)
     if (state.prio && t.prio !== state.prio) return false;
     if (state.module && (t.module || '') !== state.module) return false;
     if (state.person && !peopleOf(t).includes(state.person)) return false;
@@ -596,6 +610,7 @@ const ICONS = {
   palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
   move: '<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
 };
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
@@ -614,6 +629,7 @@ function cardHTML(t) {
     t.due ? `<span class="chip ${isOverdue(t) ? 'warn' : 'ghost'}">${ic('calendar')}${isOverdue(t) ? 'Overdue · ' : 'Due '}${esc(t.due)}</span>` : '',
     isStale(t) ? `<span class="chip warn" title="Open for more than ${STALE_DAYS} days">${ic('alert')}Waiting ${days}d</span>` : '',
     t.verify ? `<span class="chip verify" title="Work is built, but going live / online testing is still pending">${ic('rocket')}Deploy & test pending</span>` : '',
+    t.follow ? `<span class="chip follow" title="Set aside in Follow-up — waiting on someone">${ic('bookmark')}Follow-up</span>` : '',
     t.notes?.length ? `<span class="chip ghost">${ic('msg')}${t.notes.length}</span>` : '',
   ].join('');
   const module = t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : '';
@@ -642,6 +658,7 @@ function cardHTML(t) {
       ${notes.length > 3 ? `<div class="cnote-more">+${notes.length - 3} more — open the task to see all</div>` : ''}
     </div>` : '';
   const tools = window.VIEW_ONLY ? '' :
+    `<button class="act only follow-act${t.follow ? ' on' : ''}" data-act="follow" title="${t.follow ? 'Remove from Follow-up — bring this task back to your normal lists' : 'Follow-up: set this aside while you wait on someone. It hides from every other tab until you bring it back.'}">${ic('bookmark')}</button>` +
     `<button class="act only${t.verify ? ' on' : ''}" data-act="flag" title="Mark: built & done, but going live / online testing still pending">${ic('rocket')}</button>` +
     `<button class="act only" data-act="color" title="Pick a colour theme for this card">${ic('palette')}</button>`;
   const btn = (act, cls, icon, label, title = '') => `<button class="act ${cls}" data-act="${act}" title="${title || label}">${ic(icon)}<span>${label}</span></button>`;
@@ -725,7 +742,9 @@ function openColorMenu(t, anchor) {
 }
 
 function renderStats() {
-  const mine = state.person ? tasks.filter(t => peopleOf(t).includes(state.person)) : tasks;   // “I am …” picked → count only theirs
+  const all = state.person ? tasks.filter(t => peopleOf(t).includes(state.person)) : tasks;   // “I am …” picked → count only theirs
+  const follow = all.filter(t => t.follow).length;
+  const mine = all.filter(t => !t.follow);   // follow-up tasks are set aside; they don't count toward the other tabs
   const open = mine.filter(t => t.status !== 'done');
   const urgent = open.filter(t => t.prio === 'urgent').length;
   const pending = mine.filter(t => t.status === 'pending').length;
@@ -743,6 +762,8 @@ function renderStats() {
     kpi('k-myday', 'today', 'target', myDay, 'My Day', 'Tasks you planned for today') +
     kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent', 'Urgent tasks not done yet') +
     kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
+    ((follow || state.status === 'follow')
+      ? kpi('k-follow', 'follow', 'bookmark', follow, 'Follow-up', 'Tasks you set aside, waiting on someone — hidden from the other tabs') : '') +
     kpi('k-all', 'all', 'board', mine.length, 'All', 'Every task, done or not');
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
@@ -801,6 +822,7 @@ function current() { return tasks.find(t => t.id === openId); }
 function renderModal(full) {
   const t = current(); if (!t) return closeModal();
   $('#mId').innerHTML = `Task <b>#${t.no}</b> · created ${fmt(t.createdAt)}`;
+  const mf = $('#mFollow'); if (mf) { mf.classList.toggle('on', !!t.follow); mf.title = t.follow ? 'In Follow-up — click to bring it back to your normal lists' : 'Follow-up: set aside while you wait on someone (hides it from the other tabs)'; }
   if (full) {
     $('#mTitle').value = t.title || ''; $('#mText').value = t.text; $('#mStatus').value = t.status; $('#mPrio').value = t.prio;
     $('#mWho').value = t.who || ''; $('#mDue').value = t.due || '';
@@ -1425,6 +1447,7 @@ function bind() {
     if (act) {
       e.stopPropagation();
       if (act.dataset.act === 'fold') return toggleCollapse(t.id);
+      if (act.dataset.act === 'follow') return toggleFollow(t);
       if (act.dataset.act === 'copy') return copyText(t);
       if (act.dataset.act === 'color') return openColorMenu(t, act);
       if (act.dataset.act === 'flag') { t.verify = !t.verify; if (!t.verify) delete t.verify; log(t, t.verify ? 'Flagged: deploy & online test pending' : 'Cleared deploy/test flag', 'edit'); save(t); render(); return; }
@@ -1465,6 +1488,7 @@ function bind() {
   $('#mTitle').onchange = e => { const t = current(); const v = e.target.value.replace(/\s+/g, ' ').trim(); if (t && v !== (t.title || '') && (v || t.text)) { t.title = v; log(t, v ? `Title: ${v}` : 'Title removed'); save(t); render(); } else if (t) e.target.value = t.title || ''; };
   $('#mTitle').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#mText').focus(); } };
   $('#mStatus').onchange = e => { setStatus(current(), e.target.value); render(); };
+  $('#mFollow') && ($('#mFollow').onclick = () => { const t = current(); if (t) { toggleFollow(t); renderModal(); } });
   $('#mPrio').onchange = e => modalField('prio', e.target.value, 'Priority');
   $('#mWho').onchange = e => modalField('who', e.target.value.trim(), 'Asked by');
   $('#mDue').onchange = e => modalField('due', e.target.value, 'Due date');

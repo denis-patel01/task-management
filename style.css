@@ -133,6 +133,7 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .k-pending { --k: var(--pending); }
 .k-progress { --k: var(--progress); }
 .k-done { --k: var(--done); }
+.k-follow { --k: #8b5cf6; }
 .k-urgent.hot { border-color: color-mix(in srgb, var(--urgent) 35%, transparent); }
 .k-urgent.hot .kpi-ic { animation: pulse 2s infinite; }
 @keyframes pulse {
@@ -344,6 +345,11 @@ main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 .chip.ghost { background: var(--surface-3); color: var(--muted); }
 .chip.verify { background: color-mix(in srgb, #0ea5e9 16%, transparent); color: #0369a1; font-weight: 800; border: 1px solid color-mix(in srgb, #0ea5e9 35%, transparent); }
 [data-theme="dark"] .chip.verify { color: #7dd3fc; }
+.chip.follow { background: color-mix(in srgb, #8b5cf6 16%, transparent); color: #6d28d9; font-weight: 800; border: 1px solid color-mix(in srgb, #8b5cf6 35%, transparent); }
+[data-theme="dark"] .chip.follow { color: #c4b5fd; }
+/* active Follow-up toggle (card icon + modal button) */
+.act.only.follow-act.on, #mFollow.on { color: #6d28d9; background: color-mix(in srgb, #8b5cf6 16%, transparent); border-color: color-mix(in srgb, #8b5cf6 40%, transparent); }
+[data-theme="dark"] .act.only.follow-act.on, [data-theme="dark"] #mFollow.on { color: #c4b5fd; }
 .chip svg { width: 13px; height: 13px; }
 .time { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .time svg { width: 13px; height: 13px; }
