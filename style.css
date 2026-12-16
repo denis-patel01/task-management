@@ -111,7 +111,9 @@ i[data-ic] { display: inline-flex; font-style: normal; }
 main { max-width: 1220px; margin: 0 auto; padding: 22px 20px 100px; }
 
 /* ============ KPI counters ============ */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px; }
+/* One row, always: cards share the width equally and shrink to fit however many there are */
+.stats { display: flex; flex-wrap: nowrap; gap: 14px; margin-bottom: 20px; }
+.stats > .kpi { flex: 1 1 0; min-width: 0; }
 .kpi {
   position: relative; overflow: hidden; text-align: left; display: flex; align-items: center; gap: 14px;
   padding: 16px 18px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);
@@ -1118,7 +1120,7 @@ body.viewer #btnSelect, body.viewer .pick-bar { display: none !important; }
 .k-open { --k: var(--step); }
 .k-myday { --k: var(--plan); }
 .k-all { --k: #64748b; }
-.stats { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.stats { gap: 12px; }
 .stats .kpi { padding: 12px 14px; gap: 11px; cursor: pointer; }
 .stats .kpi-ic { width: 38px; height: 38px; border-radius: 12px; font-size: 18px; }
 .stats .kpi-num { font-size: 23px; }
