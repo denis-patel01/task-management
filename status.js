@@ -58,12 +58,14 @@ const WORK = {
   step: { order: 1, label: 'Step done', cls: 'w-step', icon: 'check' },
   start: { order: 2, label: 'Started', cls: 'w-start', icon: 'play' },
   note: { order: 3, label: 'Note', cls: 'w-note', icon: 'msg' },
+  drop: { order: 4, label: 'Dropped', cls: 'w-drop', icon: 'ban' },   // marked "Not needed": closed on purpose, not work done
 };
 function workKind(l) {
   const k = l.k || (/→ Completed/.test(l.text) ? 'done' : /→ In Progress/.test(l.text) ? 'start' : '');
   if (k === 'done') return 'done';
   if (k === 'start' || k === 'step-start') return 'start';
   if (k === 'step-done') return 'step';
+  if (k === 'drop') return 'drop';
   return '';   // created, edited, rescheduled, steps added… = not work
 }
 function workLog(list) {
@@ -115,7 +117,7 @@ function ageInfo(t) {
   return { n, done: false, text: n ? `Open ${plural(n, 'day')}` : 'Added today', short: n ? `open ${plural(n, 'day')}` : 'added today',
     tip: `Added ${fmtD(added)} — ${n ? plural(n, 'day') + ' ago' : 'today'}` };
 }
-const ageChip = t => { const a = ageInfo(t);
+const ageChip = t => { if (t.dropped) return `<span class="age" title="Marked not needed${t.droppedAt ? ' on ' + fmtD(tsDay(t.droppedAt)) : ''}">${ic('ban')}Not needed</span>`; const a = ageInfo(t);
   return `<span class="age ${a.done ? 'age-done' : a.n >= 14 ? 'age-old' : a.n >= 7 ? 'age-mid' : ''}" title="${a.tip}">${ic(a.done ? 'checkCircle' : 'clock')}${a.text}</span>`; };
 const stepsInfo = t => { const st = stepsOf(t), sd = st.filter(x => x.status === 'done').length; return { n: st.length, sd, pct: st.length ? Math.round(sd / st.length * 100) : 0 }; };
 const chips = t => `${t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : ''}
@@ -128,7 +130,7 @@ function logRow({ t, kinds, notes }, sr) {
     const label = k === 'step' && n > 1 ? `${n} steps done` : k === 'note' && n > 1 ? `${n} notes` : w.label;
     return `<span class="wtag ${w.cls}">${ic(w.icon)}${label}</span>`;
   }).join('');
-  const now = SR_LABEL[t.status];
+  const now = t.dropped ? 'Not needed' : SR_LABEL[t.status];
   const isCol = typeof collapsed !== 'undefined' && collapsed.has(t.id);
   return `<article class="sr-row compact s-${t.status}${isCol ? ' collapsed' : ''}" data-open="${t.id}" tabindex="0">
     <div class="sr-main">
@@ -164,7 +166,8 @@ function openRow(t, sr) {
 /* in progress first, then pending — each in "My order" from the Overview page */
 function openWork(list) {
   const ord = (a, b) => posOf(a) - posOf(b) || a.createdAt - b.createdAt;
-  return { prog: list.filter(t => t.status === 'progress').sort(ord), pend: list.filter(t => t.status === 'pending').sort(ord) };
+  const live = list.filter(t => !t.dropped);   // "Not needed" tasks are not open work
+  return { prog: live.filter(t => t.status === 'progress').sort(ord), pend: live.filter(t => t.status === 'pending').sort(ord) };
 }
 
 /* ---------- page ---------- */

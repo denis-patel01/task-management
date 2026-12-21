@@ -101,11 +101,11 @@ function addDays(str, n) { const d = new Date(str + 'T12:00:00'); d.setDate(d.ge
 function dayStart(str) { return new Date(str + 'T00:00:00').getTime(); }
 function niceDate(str) { const t = todayStr(); if (str === t) return 'Today'; if (str === addDays(t, 1)) return 'Tomorrow'; if (str === addDays(t, -1)) return 'Yesterday';
   return new Date(str + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
-const isMyDay = t => t.plan && t.plan <= todayStr() && (t.status !== 'done' || (t.completedAt || 0) >= dayStart(todayStr()));
+const isMyDay = t => !t.dropped && t.plan && t.plan <= todayStr() && (t.status !== 'done' || (t.completedAt || 0) >= dayStart(todayStr()));
 const stepsOf = t => t.steps || [];
 const peopleOf = t => [...new Set([t.assignee || me(), ...stepsOf(t).map(s => s.who || me())])];
-function isOverdue(t) { return t.due && t.status !== 'done' && t.due < todayStr(); }
-function isStale(t) { return t.status !== 'done' && now() - t.createdAt > STALE_DAYS * 864e5; }
+function isOverdue(t) { return t.due && t.status !== 'done' && !t.dropped && t.due < todayStr(); }
+function isStale(t) { return t.status !== 'done' && !t.dropped && now() - t.createdAt > STALE_DAYS * 864e5; }
 
 function toast(msg, action, fn) {
   const el = $('#toast');
@@ -365,6 +365,27 @@ function toggleFollow(t) {
   save(t); render();
   if (window.toast) toast(t.follow ? `#${t.no} moved to Follow-up` : `#${t.no} back in your lists`, 'Undo', () => toggleFollow(t));
 }
+// Not needed: a task that is no longer required. Not deleted and not "done" — it keeps its status, notes,
+// steps and History, leaves every working tab for its own "Not needed" tab, and can be brought back any time.
+function toggleDrop(t, reasonGiven) {
+  if (window.VIEW_ONLY) return GSheet.blocked();
+  if (!t.dropped) {
+    const reason = reasonGiven ?? prompt(`#${t.no} is not needed any more?\n\nWhy (optional) — e.g. "Khushi Ma'am said it is no longer required".\nIt is kept, not deleted, and you can bring it back any time.`, '');
+    if (reason === null) return;                                  // Cancel = keep it as it is
+    const why = String(reason).trim();
+    t.dropped = true; t.droppedAt = now();
+    if (t.follow) delete t.follow;                                // not needed wins over "waiting on someone"
+    log(t, `Marked Not needed${why ? ': ' + why : ''}`, 'drop');
+    if (why) (t.notes ||= []).push({ at: now(), text: `Not needed: ${why}` });
+    save(t); render();
+    if (window.toast) toast(`#${t.no} moved to Not needed`, 'Undo', () => { delete t.dropped; delete t.droppedAt; log(t, 'Undo: needed again', 'undrop'); save(t); render(); });
+  } else {
+    delete t.dropped; delete t.droppedAt;
+    log(t, 'Needed again — brought back from Not needed', 'undrop');
+    save(t); render();
+    if (window.toast) toast(`#${t.no} is back in your lists`);
+  }
+}
 // true when at least one visible task is still open (so the button offers "Collapse all")
 const anyExpanded = () => (pickable() ? filtered() : tasks).some(t => !collapsed.has(t.id));
 function syncFoldAllBtn() {
@@ -496,7 +517,10 @@ function filtered() {
   let list = tasks.filter(t => {
     // Follow-up: a task you marked "follow" (waiting on someone) is hidden from the working tabs
     // (Open / My Day / Urgent / Completed) but still appears in its own Follow-up tab AND in All.
-    if (state.status === 'follow') { if (!t.follow) return false; }
+    // Not needed: hidden from every tab except its own and All.
+    if (state.status === 'dropped') { if (!t.dropped) return false; }
+    else if (t.dropped && state.status !== 'all') return false;
+    else if (state.status === 'follow') { if (!t.follow) return false; }
     else if (t.follow && state.status !== 'all') return false;
     // Stat tabs narrow BOTH list and board the same way, so the counts match. The only
     // difference: the plain "Open" tab hides done in the list, but the board keeps its
@@ -505,7 +529,7 @@ function filtered() {
       if (!isMyDay(t)) return false;
     } else if (state.status === 'open') {
       if (state.view !== 'board' && t.status === 'done') return false;
-    } else if (state.status !== 'all' && state.status !== 'follow') {   // "Completed", or a specific status
+    } else if (!['all', 'follow', 'dropped'].includes(state.status)) {   // "Completed", or a specific status
       if (t.status !== state.status) return false;
     }   // 'follow' and 'all' don't filter by status (follow tasks keep their own status)
     if (state.prio && t.prio !== state.prio) return false;
@@ -612,6 +636,7 @@ const ICONS = {
   move: '<path d="M5 9l-3 3 3 3"/><path d="M9 5l3-3 3 3"/><path d="M15 19l-3 3-3-3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
 };
 const ic = name => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 function paintIcons(root = document) { $$('i[data-ic]', root).forEach(el => { el.innerHTML = ic(el.dataset.ic); }); }
@@ -631,10 +656,11 @@ function cardHTML(t, sr) {
     isStale(t) ? `<span class="chip warn" title="Open for more than ${STALE_DAYS} days">${ic('alert')}Waiting ${days}d</span>` : '',
     t.verify ? `<span class="chip verify" title="Work is built, but going live / online testing is still pending">${ic('rocket')}Deploy & test pending</span>` : '',
     t.follow ? `<span class="chip follow" title="Set aside in Follow-up — waiting on someone">${ic('bookmark')}Follow-up</span>` : '',
+    t.dropped ? `<span class="chip dropped" title="Marked not needed ${t.droppedAt ? fmt(t.droppedAt) : ''} — kept, not deleted">${ic('ban')}Not needed</span>` : '',
     t.notes?.length ? `<span class="chip ghost">${ic('msg')}${t.notes.length}</span>` : '',
   ].join('');
   const module = t.module ? `<span class="chip mod">${ic('folder')}${esc(t.module)}</span>` : '';
-  const plan = t.plan && t.status !== 'done' ? `<span class="chip plan ${t.plan <= todayStr() ? 'now' : ''}" title="Planned to work on ${esc(t.plan)}">${ic('target')}${t.plan < todayStr() ? 'Carried over' : niceDate(t.plan)}</span>` : '';
+  const plan = t.plan && t.status !== 'done' && !t.dropped ? `<span class="chip plan ${t.plan <= todayStr() ? 'now' : ''}" title="Planned to work on ${esc(t.plan)}">${ic('target')}${t.plan < todayStr() ? 'Carried over' : niceDate(t.plan)}</span>` : '';
   const steps = stepsOf(t), sDone = steps.filter(x => x.status === 'done').length;
   const progress = steps.length ? `<div class="card-steps" title="${sDone} of ${steps.length} steps done">
       <div class="progress"><span style="width:${Math.round(sDone / steps.length * 100)}%"></span></div>
@@ -659,11 +685,14 @@ function cardHTML(t, sr) {
       ${notes.length > 3 ? `<div class="cnote-more">+${notes.length - 3} more — open the task to see all</div>` : ''}
     </div>` : '';
   const tools = window.VIEW_ONLY ? '' :
+    `<button class="act only drop-act${t.dropped ? ' on' : ''}" data-act="drop" title="${t.dropped ? 'Needed again — bring this task back to your lists' : 'Not needed: the task is no longer required. It is kept (not deleted), leaves your lists and can be brought back.'}">${ic('ban')}</button>` +
     `<button class="act only follow-act${t.follow ? ' on' : ''}" data-act="follow" title="${t.follow ? 'Remove from Follow-up — bring this task back to your normal lists' : 'Follow-up: set this aside while you wait on someone. It hides from every other tab until you bring it back.'}">${ic('bookmark')}</button>` +
     `<button class="act only${t.verify ? ' on' : ''}" data-act="flag" title="Mark: built & done, but going live / online testing still pending">${ic('rocket')}</button>` +
     `<button class="act only" data-act="color" title="Pick a colour theme for this card">${ic('palette')}</button>`;
   const btn = (act, cls, icon, label, title = '') => `<button class="act ${cls}" data-act="${act}" title="${title || label}">${ic(icon)}<span>${label}</span></button>`;
-  const acts = t.status === 'pending'
+  const acts = t.dropped && !window.VIEW_ONLY
+    ? btn('drop', 'start', 'undo', 'Needed again', 'Bring this task back to your lists')
+    : t.status === 'pending'
     ? btn('progress', 'start', 'play', 'Start') + btn('done', 'finish', 'check', 'Done')
     : t.status === 'progress'
       ? btn('pending', '', 'pause', 'Pause') + btn('done', 'finish', 'check', 'Done')
@@ -671,7 +700,7 @@ function cardHTML(t, sr) {
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
   const isCol = collapsed.has(t.id);
-  return `<article class="card p-${t.prio} s-${t.status}${t.color ? ' tinted' : ''}${picked ? ' picked' : ''}${isCol ? ' collapsed' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${t.color ? `--card-tint:${t.color};` : ''}${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
+  return `<article class="card p-${t.prio} s-${t.status}${t.dropped ? ' is-dropped' : ''}${t.color ? ' tinted' : ''}${picked ? ' picked' : ''}${isCol ? ' collapsed' : ''}${window.VIEW_ONLY && GSheet.canAct(t) ? ' mine' : ''}" data-id="${t.id}" style="${t.color ? `--card-tint:${t.color};` : ''}${fresh ? '' : 'animation:none'}"${pick.on ? ` role="checkbox" aria-checked="${picked}"` : ''}>
     <span class="pick-box" aria-hidden="true">${ic('check')}</span>
     <div class="card-top" data-title="${esc(t.title || t.text || 'Task #' + t.no)}">
       <button class="card-fold" data-act="fold" aria-expanded="${!isCol}" title="${isCol ? 'Expand this task' : 'Collapse to just the title'}">${ic('chevron')}</button>
@@ -745,8 +774,9 @@ function openColorMenu(t, anchor) {
 
 function renderStats() {
   const all = state.person ? tasks.filter(t => peopleOf(t).includes(state.person)) : tasks;   // “I am …” picked → count only theirs
-  const follow = all.filter(t => t.follow).length;
-  const mine = all.filter(t => !t.follow);   // follow-up tasks are set aside; they don't count toward the other tabs
+  const follow = all.filter(t => t.follow && !t.dropped).length;
+  const dropped = all.filter(t => t.dropped).length;
+  const mine = all.filter(t => !t.follow && !t.dropped);   // set-aside and not-needed tasks don't count toward the other tabs
   const open = mine.filter(t => t.status !== 'done');
   const urgent = open.filter(t => t.prio === 'urgent').length;
   const pending = mine.filter(t => t.status === 'pending').length;
@@ -766,7 +796,9 @@ function renderStats() {
     kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
     ((follow || state.status === 'follow')
       ? kpi('k-follow', 'follow', 'bookmark', follow, 'Follow-up', 'Tasks you set aside, waiting on someone — hidden from the other tabs') : '') +
-    kpi('k-all', 'all', 'board', all.length, 'All', 'Every task — including Follow-up');
+    ((dropped || state.status === 'dropped')
+      ? kpi('k-dropped', 'dropped', 'ban', dropped, 'Not needed', 'Tasks no longer required — kept, not deleted, and hidden from the other tabs') : '') +
+    kpi('k-all', 'all', 'board', all.length, 'All', 'Every task — including Follow-up and Not needed');
   const h = new Date().getHours();
   $('#greet').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}`;
   document.title = (urgent ? `(${urgent} urgent) ` : '') + 'My Task Desk';
@@ -824,6 +856,7 @@ function current() { return tasks.find(t => t.id === openId); }
 function renderModal(full) {
   const t = current(); if (!t) return closeModal();
   $('#mId').innerHTML = `Task <b>#${t.no}</b> · created ${fmt(t.createdAt)}`;
+  const md = $('#mDrop'); if (md) { md.classList.toggle('on', !!t.dropped); md.title = t.dropped ? 'Not needed — click to bring it back (needed again)' : 'Not needed: keep the task but take it off your lists'; }
   const mf = $('#mFollow'); if (mf) { mf.classList.toggle('on', !!t.follow); mf.title = t.follow ? 'In Follow-up — click to bring it back to your normal lists' : 'Follow-up: set aside while you wait on someone (hides it from the other tabs)'; }
   if (full) {
     $('#mTitle').value = t.title || ''; $('#mText').value = t.text; $('#mStatus').value = t.status; $('#mPrio').value = t.prio;
@@ -1450,6 +1483,7 @@ function bind() {
       e.stopPropagation();
       if (act.dataset.act === 'fold') return toggleCollapse(t.id);
       if (act.dataset.act === 'follow') return toggleFollow(t);
+      if (act.dataset.act === 'drop') return toggleDrop(t);
       if (act.dataset.act === 'copy') return copyText(t);
       if (act.dataset.act === 'color') return openColorMenu(t, act);
       if (act.dataset.act === 'flag') { t.verify = !t.verify; if (!t.verify) delete t.verify; log(t, t.verify ? 'Flagged: deploy & online test pending' : 'Cleared deploy/test flag', 'edit'); save(t); render(); return; }
@@ -1490,6 +1524,7 @@ function bind() {
   $('#mTitle').onchange = e => { const t = current(); const v = e.target.value.replace(/\s+/g, ' ').trim(); if (t && v !== (t.title || '') && (v || t.text)) { t.title = v; log(t, v ? `Title: ${v}` : 'Title removed'); save(t); render(); } else if (t) e.target.value = t.title || ''; };
   $('#mTitle').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#mText').focus(); } };
   $('#mStatus').onchange = e => { setStatus(current(), e.target.value); render(); };
+  $('#mDrop') && ($('#mDrop').onclick = () => { const t = current(); if (t) { toggleDrop(t); renderModal(); } });
   $('#mFollow') && ($('#mFollow').onclick = () => { const t = current(); if (t) { toggleFollow(t); renderModal(); } });
   $('#mPrio').onchange = e => modalField('prio', e.target.value, 'Priority');
   $('#mWho').onchange = e => modalField('who', e.target.value.trim(), 'Asked by');

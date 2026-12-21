@@ -136,8 +136,8 @@ function renderCalendar() {
     const d = addDays(gridStart, i);
     const evs = byDay[d] || [];
     const doneN = evs.filter(e => e.kind === 'done' || e.kind === 'step-done').length;
-    const pl = (planned[d] || []).filter(t => t.status !== 'done' || d < today);
-    const du = (due[d] || []).filter(t => t.status !== 'done');
+    const pl = (planned[d] || []).filter(t => !t.dropped && (t.status !== 'done' || d < today));
+    const du = (due[d] || []).filter(t => t.status !== 'done' && !t.dropped);
     const j = jGet(d);
     const items = [...pl.map(t => ({ t, c: 'plan' })), ...du.filter(t => !pl.includes(t)).map(t => ({ t, c: 'due' }))];
     cells += `<button class="cal-day ${d.slice(0, 7) !== V.calMonth ? 'other' : ''} ${d === today ? 'today' : ''} ${d === V.calSel ? 'sel' : ''} ${d < today ? 'past' : ''}" data-day="${d}">
@@ -226,7 +226,7 @@ function renderJournal() {
   const started = evs.filter(x => x.kind === 'start'), created = evs.filter(x => x.kind === 'create');
   const myDay = tasks.filter(t => d === today ? isMyDay(t) : t.plan === d);
   const tomorrow = tasks.filter(t => t.plan === next);
-  const candidates = tasks.filter(t => t.status !== 'done' && t.plan !== next)
+  const candidates = tasks.filter(t => t.status !== 'done' && !t.dropped && t.plan !== next)
     .sort((a, b) => (a.status === 'progress' ? -1 : 0) - (b.status === 'progress' ? -1 : 0) || PRIO_RANK[a.prio] - PRIO_RANK[b.prio]).slice(0, 12);
 
   if (V.jBuilt !== d || !$('#jLearned')) {
@@ -366,7 +366,7 @@ function renderReports() {
   const doneTasks = [...new Map(ev.filter(e => e.kind === 'done').map(e => [e.t.id, e.t])).values()];
   const stepsDone = ev.filter(e => e.kind === 'step-done');
   const created = ev.filter(e => e.kind === 'create');
-  const openNow = tasks.filter(t => t.status !== 'done' && inScope(t));
+  const openNow = tasks.filter(t => t.status !== 'done' && !t.dropped && inScope(t));
   const overdue = openNow.filter(isOverdue);
   const fin = doneTasks.filter(t => t.completedAt && t.completedAt >= from && t.completedAt < to);
   const avg = fin.length ? fin.reduce((s, t) => s + (t.completedAt - t.createdAt), 0) / fin.length : 0;
@@ -404,7 +404,7 @@ function renderReports() {
   const drow = k => (devs[k] ||= { label: k, steps: 0, doneT: 0, prog: 0, openSteps: 0 });
   for (const e of evAll.filter(e => !M || (e.t.module || '') === M)) { if (e.kind === 'step-done') drow(e.who).steps++; }
   for (const e of evAll.filter(e => e.kind === 'done' && (!M || (e.t.module || '') === M))) drow(e.who).doneT++;
-  for (const t of tasks.filter(t => t.status !== 'done' && (!M || (t.module || '') === M))) {
+  for (const t of tasks.filter(t => t.status !== 'done' && !t.dropped && (!M || (t.module || '') === M))) {
     if (t.status === 'progress') drow(t.assignee || me()).prog++;
     for (const s of stepsOf(t)) if (s.status !== 'done') drow(s.who || me()).openSteps++;
   }

@@ -202,3 +202,7 @@
 .age-done { color: var(--done-ink); background: color-mix(in srgb, var(--done) 10%, transparent); border-color: color-mix(in srgb, var(--done) 28%, transparent); }
 .age-mid { color: var(--pending-ink); background: color-mix(in srgb, var(--pending) 12%, transparent); border-color: color-mix(in srgb, var(--pending) 30%, transparent); }
 .age-old { color: var(--urgent-ink); background: color-mix(in srgb, var(--urgent) 10%, transparent); border-color: color-mix(in srgb, var(--urgent) 28%, transparent); }
+
+/* "Not needed" (dropped) in the work log: grey, closed on purpose */
+.w-drop { --w: #64748b; --w-ink: #475569; }
+[data-theme="dark"] .w-drop { --w-ink: #cbd5e1; }
