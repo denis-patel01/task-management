@@ -107,6 +107,7 @@ function renderPage() {
   else if (state.page === 'reports') renderReports();
   else if (state.page === 'manager') renderStatus();
   else if (state.page === 'meetings') renderMeetings();
+  else if (state.page === 'claude') ClaudeLog.render();
 }
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]');
