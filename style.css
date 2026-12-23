@@ -1121,7 +1121,6 @@ body.viewer #btnSelect, body.viewer .pick-bar { display: none !important; }
 
 /* ============ KPI cards = list filter (7 cards, replaces the old status tabs) ============ */
 .k-open { --k: var(--step); }
-.k-myday { --k: var(--plan); }
 .k-all { --k: #64748b; }
 .stats { gap: 12px; }
 .stats .kpi { padding: 12px 14px; gap: 11px; cursor: pointer; }
@@ -1825,19 +1824,12 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
 .plan-seg .ps-done { display: none; align-items: center; gap: 4px; color: var(--done-ink); }
 .plan-seg .ps-done svg { width: 13px; height: 13px; }
 .plan-seg .ps-done:hover { background: var(--done); color: #fff; }
-.plan-group, .plan-group .lg-body { grid-template-columns: minmax(0, 1fr); }
 .card.collapsed .plan-seg { order: 2; }
 .card.collapsed .plan-seg .ps-done { display: inline-flex; }
 .card.collapsed .card-top::after { order: 1; }
 .picking .plan-seg { display: none !important; }
-.lg-head.pg-today { --s: var(--plan); --s-ink: var(--plan-ink); }
-.lg-head.pg-tomorrow { --s: #0ea5e9; --s-ink: #0369a1; }
-.lg-head.pg-later { --s: #64748b; --s-ink: #475569; }
-[data-theme="dark"] .lg-head.pg-tomorrow { --s-ink: #7dd3fc; }
-[data-theme="dark"] .lg-head.pg-later { --s-ink: #cbd5e1; }
+.lg-head.pg-plan { --s: var(--plan); --s-ink: var(--plan-ink); }
 .lg-sub { font-size: 12px; font-weight: 600; color: var(--muted); }
-.plan-empty { padding: 14px 16px; border: 1px dashed var(--border); border-radius: 14px; color: var(--muted); font-size: 13.5px; }
-.linkish { font: inherit; font-weight: 700; color: var(--brand); background: none; border: 0; padding: 0 2px; cursor: pointer; text-decoration: underline; }
 @media (max-width: 760px) {
   .card.collapsed .card-top { flex-wrap: wrap; }
   .card.collapsed .card-top::after { flex: 1 1 calc(100% - 120px); max-width: calc(100% - 96px); }
@@ -1845,7 +1837,7 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
   .plan-seg button { padding: 8px 10px; }
   .lg-sub { display: none; }
 }
-/* Open tab: tasks already in My Plan, at the bottom in the plan colour */
-.planned-group { margin-top: 14px; padding: 10px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--plan) 30%, transparent); background: color-mix(in srgb, var(--plan) 9%, transparent); grid-template-columns: minmax(0, 1fr); }
+/* Open tab: tasks in My Plan, at the top in the plan colour */
+.planned-group { margin-bottom: 14px; padding: 10px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--plan) 30%, transparent); background: color-mix(in srgb, var(--plan) 9%, transparent); grid-template-columns: minmax(0, 1fr); }
 .planned-group .lg-body { grid-template-columns: minmax(0, 1fr); }
 .planned-group .card { background: color-mix(in srgb, var(--plan) 10%, var(--surface)); border-color: color-mix(in srgb, var(--plan) 34%, var(--border)); }

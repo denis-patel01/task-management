@@ -40,7 +40,7 @@ function sheetCreate(f, i = 0) {
   const t = quickCreate(f.text || '', {
     title: f.title || '',
     prio: f.prio || 'medium', module: f.module ?? state.module ?? '', who: f.who || '', assignee: f.assignee || defaultAssignee(),
-    due: f.due || '', plan: state.status === 'today' ? todayStr() : '', createdAt: now() + i,
+    due: f.due || '', plan: '', createdAt: now() + i,
   });
   if (f.status && f.status !== 'pending') setStatus(t, f.status);
   return t;
