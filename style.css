@@ -1226,7 +1226,7 @@ body.rearranging #list, body.rearranging #board { outline: 2px dashed color-mix(
 .card.collapsed > .card-foot { display: none; }
 .card.collapsed { padding-top: 11px; padding-bottom: 11px; }
 .card.collapsed .card-top { flex-wrap: nowrap; margin-bottom: 0; min-width: 0; }
-.card.collapsed .card-top > *:not(.card-fold):not(.no):not(.task-sr) { display: none; }
+.card.collapsed .card-top > *:not(.card-fold):not(.no):not(.task-sr):not(.plan-seg) { display: none; }
 .card.collapsed .card-top::after {
   content: attr(data-title); flex: 1 1 auto; min-width: 0;
   font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.01em;
@@ -1816,3 +1816,32 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
 .card.is-dropped .title, .card.is-dropped .card-top[data-title] + .title { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
 .act.only.drop-act.on, #mDrop.on { color: #475569; background: color-mix(in srgb, #64748b 18%, transparent); border-color: color-mix(in srgb, #64748b 40%, transparent); }
 [data-theme="dark"] .act.only.drop-act.on, [data-theme="dark"] #mDrop.on { color: #cbd5e1; }
+
+/* ---------- My Plan: Today / Tomorrow / Next few days ---------- */
+.plan-seg { display: inline-flex; flex: none; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+.plan-seg button { font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.plan-seg button:hover { background: color-mix(in srgb, var(--plan) 12%, transparent); color: var(--plan-ink); }
+.plan-seg button.on { background: var(--plan); color: #fff; }
+.plan-seg .ps-done { display: none; align-items: center; gap: 4px; color: var(--done-ink); }
+.plan-seg .ps-done svg { width: 13px; height: 13px; }
+.plan-seg .ps-done:hover { background: var(--done); color: #fff; }
+.plan-group, .plan-group .lg-body { grid-template-columns: minmax(0, 1fr); }
+.card.collapsed .plan-seg { order: 2; }
+.card.collapsed .plan-seg .ps-done { display: inline-flex; }
+.card.collapsed .card-top::after { order: 1; }
+.picking .plan-seg { display: none !important; }
+.lg-head.pg-today { --s: var(--plan); --s-ink: var(--plan-ink); }
+.lg-head.pg-tomorrow { --s: #0ea5e9; --s-ink: #0369a1; }
+.lg-head.pg-later { --s: #64748b; --s-ink: #475569; }
+[data-theme="dark"] .lg-head.pg-tomorrow { --s-ink: #7dd3fc; }
+[data-theme="dark"] .lg-head.pg-later { --s-ink: #cbd5e1; }
+.lg-sub { font-size: 12px; font-weight: 600; color: var(--muted); }
+.plan-empty { padding: 14px 16px; border: 1px dashed var(--border); border-radius: 14px; color: var(--muted); font-size: 13.5px; }
+.linkish { font: inherit; font-weight: 700; color: var(--brand); background: none; border: 0; padding: 0 2px; cursor: pointer; text-decoration: underline; }
+@media (max-width: 760px) {
+  .card.collapsed .card-top { flex-wrap: wrap; }
+  .card.collapsed .card-top::after { flex: 1 1 calc(100% - 120px); max-width: calc(100% - 96px); }
+  .card.collapsed .plan-seg { margin-top: 4px; }
+  .plan-seg button { padding: 8px 10px; }
+  .lg-sub { display: none; }
+}

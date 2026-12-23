@@ -33,7 +33,7 @@
     else if (f === 'uttrayan') document.documentElement.classList.add('uttrayan');
   })();
 </script>
-<link rel="stylesheet" href="style.css?v=83">
+<link rel="stylesheet" href="style.css?v=85">
 <link rel="stylesheet" href="mom.css?v=60">
 <link rel="stylesheet" href="controls.css?v=19">
 <link rel="stylesheet" href="status.css?v=13">
@@ -236,8 +236,9 @@
       <label class="span2">Plan to work on
         <div class="plan-row">
           <input type="date" id="mPlan">
-          <button type="button" class="soft-btn small" data-plan="0">Today</button>
-          <button type="button" class="soft-btn small" data-plan="1">Tomorrow</button>
+          <button type="button" class="soft-btn small" data-plan="today">Today</button>
+          <button type="button" class="soft-btn small" data-plan="tomorrow">Tomorrow</button>
+          <button type="button" class="soft-btn small" data-plan="later">Few days</button>
           <button type="button" class="soft-btn small" data-plan="">Clear</button>
         </div>
       </label>
@@ -304,7 +305,7 @@
       <tr><td><kbd>Ctrl</kbd> <kbd>A</kbd></td><td>In Select mode: select all shown tasks</td></tr>
       <tr><td><kbd>Delete</kbd></td><td>In Select mode: delete the selected tasks</td></tr>
     </table>
-    <p class="muted"><b>Steps:</b> open a task to split it into steps, each with its own developer. <b>My Day:</b> tasks you planned for today. <b>Journal:</b> write what you learned and plan tomorrow. <b>Reports:</b> what was done by day, module and developer.</p>
+    <p class="muted"><b>Steps:</b> open a task to split it into steps, each with its own developer. <b>My Plan:</b> the tasks you picked for Today, Tomorrow and the Next few days. <b>Journal:</b> write what you learned and plan tomorrow. <b>Reports:</b> what was done by day, module and developer.</p>
     <p class="muted" style="margin-bottom:6px">Designed &amp; built by <b>Denis Patel</b>.</p>
     <p class="muted">Data is saved in this browser. Turn on <b>Sync</b> to keep the same data on every device (stored in your private GitHub repo).</p>
   </div>
@@ -327,7 +328,7 @@
       <label>Asked by <input id="bWho" list="whoList" placeholder="Keep as is"></label>
       <label>Assigned to <input id="bAssignee" list="devList" placeholder="Keep as is"></label>
       <label>Plan to work on
-        <select id="bPlan"><option value="">Keep as is</option><option value="today">Today (My Day)</option><option value="tomorrow">Tomorrow</option><option value="clear">Not planned</option></select>
+        <select id="bPlan"><option value="">Keep as is</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option><option value="later">Next few days</option><option value="clear">Not planned</option></select>
       </label>
       <label>Due date <input id="bDue" type="date"></label>
       <label class="b-check"><input type="checkbox" id="bDueClear"><span>Remove due date</span></label>
@@ -398,7 +399,7 @@
 <script src="gsheet.js?v=48"></script>
 <script src="history.js?v=48"></script>
 <script src="richnote.js?v=4"></script>
-<script src="app.js?v=79"></script>
+<script src="app.js?v=80"></script>
 <script src="views.js?v=52"></script>
 <script src="status.js?v=15"></script>
 <script src="mom.js?v=60"></script>

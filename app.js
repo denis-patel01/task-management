@@ -102,6 +102,12 @@ function dayStart(str) { return new Date(str + 'T00:00:00').getTime(); }
 function niceDate(str) { const t = todayStr(); if (str === t) return 'Today'; if (str === addDays(t, 1)) return 'Tomorrow'; if (str === addDays(t, -1)) return 'Yesterday';
   return new Date(str + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
 const isMyDay = t => !t.dropped && t.plan && t.plan <= todayStr() && (t.status !== 'done' || (t.completedAt || 0) >= dayStart(todayStr()));
+// My Plan: which section an open task sits in, worked out from its planned date. So "Tomorrow" becomes
+// "Today" by itself the next morning, and anything unfinished stays in Today until it is done.
+const PLAN_GROUPS = [['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', 'Next few days']];
+const PLAN_LATER = 3;   // "Next few days" = this many days from today
+const planBucket = t => (!t.plan || t.status === 'done' || t.dropped ? '' : t.plan <= todayStr() ? 'today' : t.plan === addDays(todayStr(), 1) ? 'tomorrow' : 'later');
+const planDate = b => (b === 'today' ? todayStr() : b === 'tomorrow' ? addDays(todayStr(), 1) : b === 'later' ? addDays(todayStr(), PLAN_LATER) : '');
 const stepsOf = t => t.steps || [];
 const peopleOf = t => [...new Set([t.assignee || me(), ...stepsOf(t).map(s => s.who || me())])];
 function isOverdue(t) { return t.due && t.status !== 'done' && !t.dropped && t.due < todayStr(); }
@@ -221,7 +227,7 @@ function newTask(text, prio, images, i = 0) {
     id: uid(), no: nextNo(), text,
     who: $('#qWho').value.trim(), prio, status: 'pending',
     module: $('#qModule').value.trim(), assignee: defaultAssignee(), steps: [],
-    due: $('#qDue').value || '', plan: state.status === 'today' ? todayStr() : '',
+    due: $('#qDue').value || '', plan: '',   // new tasks wait in Open until you plan them
     images, notes: [], log: [],
     createdAt: now() + i, // keeps list order
   };
@@ -246,6 +252,7 @@ function addTask() {
   const topBase = Number.isFinite(otherMin) ? otherMin : 0;
   made.forEach((t, k) => { t.pos = topBase - 1024 * (made.length - k); save(t); });
   resetDraft();
+  if (state.status === 'today') msg += ' to Open (not planned yet)';
   if (state.status === 'done') setStatusTab('open');
   render();
   toast(msg, 'Undo', () => {
@@ -354,6 +361,34 @@ function groupedListHTML(list) {
         <div class="lg-body">${items.map(t => cardHTML(t, ++sr)).join('')}</div>
       </div>`;
     }).join('');
+}
+
+// My Plan tab: Today / Tomorrow / Next few days. All three always show, so an empty one is easy to fill.
+const planGrouped = () => state.status === 'today' && state.view === 'list';
+const PLAN_EMPTY = { today: 'Nothing left for today.', tomorrow: 'Nothing planned for tomorrow.', later: 'Nothing planned for the next few days.' };
+function planListHTML(list) {
+  let sr = 0;
+  return PLAN_GROUPS.map(([b, label]) => {
+    const items = list.filter(t => planBucket(t) === b), key = 'plan-' + b, shut = groupShut.has(key);
+    const sub = b === 'today' ? niceDay(todayStr()) : b === 'tomorrow' ? niceDay(planDate(b)) : 'moves up by itself as the day comes closer';
+    return `<div class="lgroup plan-group${shut ? ' shut' : ''}" data-plan-group="${b}">
+        <button type="button" class="lg-head pg-${b}" data-gfold="${key}" aria-expanded="${!shut}" title="Hide or show this section">
+          <span class="lg-caret">${ic('chevron')}</span><span class="dot"></span>
+          <span class="lg-name">${label}</span><span class="lg-sub">${sub}</span><span class="lg-count">${items.length}</span>
+        </button>
+        <div class="lg-body">${items.map(t => cardHTML(t, ++sr)).join('')
+          || `<div class="plan-empty">${PLAN_EMPTY[b]}${window.VIEW_ONLY ? '' : ` <button type="button" class="linkish" data-goopen>Pick from Open tasks</button>`}</div>`}</div>
+      </div>`;
+  }).join('');
+}
+const niceDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+function setPlan(t, b) {   // b: today / tomorrow / later, or '' = take it off the plan
+  if (window.VIEW_ONLY) return GSheet.blocked();
+  const old = t.plan || '', v = planDate(b);
+  if (v === old) return;
+  const put = (x, text) => { t.plan = x; log(t, text, 'edit'); save(t); render(); };
+  put(v, v ? `Planned for: ${v}` : 'Removed from plan');
+  toast(v ? `#${t.no} → ${PLAN_GROUPS.find(g => g[0] === b)[1]}` : `#${t.no} taken off your plan`, 'Undo', () => put(old, old ? `Planned for: ${old}` : 'Removed from plan'));
 }
 
 // Follow-up: set a task aside while you wait on someone (e.g. a stakeholder reply). It keeps
@@ -473,7 +508,7 @@ function applyBulkEdit() {
   const sets = [['prio', v('#bPrio')], ['module', v('#bModule')], ['who', v('#bWho')], ['assignee', v('#bAssignee')]].filter(([, x]) => x);
   if ($('#bDueClear').checked) sets.push(['due', '']); else if (v('#bDue')) sets.push(['due', v('#bDue')]);
   const plan = v('#bPlan');
-  if (plan) sets.push(['plan', plan === 'clear' ? '' : plan === 'today' ? todayStr() : addDays(todayStr(), 1)]);
+  if (plan) sets.push(['plan', plan === 'clear' ? '' : planDate(plan)]);
   const status = v('#bStatus');
   if (!sets.length && !status) return toast('Choose at least one thing to change');
   const LBL = { prio: 'Priority', module: 'Module', who: 'Asked by', assignee: 'Assigned to', due: 'Due date', plan: 'Planned for' };
@@ -516,7 +551,7 @@ function filtered() {
   const q = state.q.toLowerCase();
   let list = tasks.filter(t => {
     // Follow-up: a task you marked "follow" (waiting on someone) is hidden from the working tabs
-    // (Open / My Day / Urgent / Completed) but still appears in its own Follow-up tab AND in All.
+    // (Open / My Plan / Urgent / Completed) but still appears in its own Follow-up tab AND in All.
     // Not needed: hidden from every tab except its own and All.
     if (state.status === 'dropped') { if (!t.dropped) return false; }
     else if (t.dropped && state.status !== 'all') return false;
@@ -526,7 +561,7 @@ function filtered() {
     // difference: the plain "Open" tab hides done in the list, but the board keeps its
     // Completed column so finished work stays visible and draggable.
     if (state.status === 'today') {
-      if (!isMyDay(t)) return false;
+      if (!planBucket(t)) return false;   // planned and still open; a finished task moves to Completed
     } else if (state.status === 'open') {
       if (state.view !== 'board' && t.status === 'done') return false;
     } else if (!['all', 'follow', 'dropped'].includes(state.status)) {   // "Completed", or a specific status
@@ -538,6 +573,10 @@ function filtered() {
     if (q && !(`#${t.no} ${t.title || ''} ${t.text} ${t.who} ${t.module || ''} ${t.assignee || ''} ${stepsOf(t).map(x => x.text + ' ' + (x.who || '')).join(' ')} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
     return true;
   });
+  if (state.status === 'today') {   // keep the sections together, each in the order you picked
+    const rank = t => PLAN_GROUPS.findIndex(g => g[0] === planBucket(t)), inner = SORTS[state.sort] || SORTS.prio;
+    return list.sort((a, b) => rank(a) - rank(b) || inner(a, b));
+  }
   if (state.status === 'done' && state.sort === 'prio') return list.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
   const by = SORTS[state.sort] || SORTS.prio;
   // "Smart" (prio) sort floats in-progress tasks to the top; but when you pick an explicit
@@ -697,6 +736,11 @@ function cardHTML(t, sr) {
     : t.status === 'progress'
       ? btn('pending', '', 'pause', 'Pause') + btn('done', 'finish', 'check', 'Done')
       : btn('pending', '', 'undo', 'Reopen');
+  const inPlan = planBucket(t);
+  const planSeg = window.VIEW_ONLY || state.view !== 'list' || t.status === 'done' || t.dropped || t.follow ? '' :
+    `<span class="plan-seg" role="group" aria-label="When will you do it?">${[['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', 'Few days']].map(([b, l]) =>
+      `<button type="button" class="ps-${b}${inPlan === b ? ' on' : ''}" data-act="plan" data-b="${b}" aria-pressed="${inPlan === b}" title="${inPlan === b ? `Planned for ${niceDate(t.plan)} — click to take it off your plan` : `Move to ${l === 'Few days' ? 'Next few days' : l} in My Plan`}">${l}</button>`).join('')}${
+      state.status === 'today' ? `<button type="button" class="ps-done" data-act="done" title="Mark this task completed">${ic('check')}Done</button>` : ''}</span>`;
   const when = t.status === 'done' && t.completedAt ? 'Done ' + ago(t.completedAt) : ago(t.createdAt);
   const picked = pick.on && pick.ids.has(t.id);
   const isCol = collapsed.has(t.id);
@@ -710,6 +754,7 @@ function cardHTML(t, sr) {
       <span class="chip stat s-${t.status}">${ic(STATUS_ICON[t.status])}${STATUS_LABEL[t.status]}</span>
       ${module}${plan}${chips}
       <span class="spacer"></span>
+      ${planSeg}
       <span class="time" title="Created ${fmt(t.createdAt)}">${ic('clock')}${when}</span>
     </div>
     ${t.title ? `<div class="title">${esc(t.title)}</div>` : ''}
@@ -784,14 +829,14 @@ function renderStats() {
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const doneToday = mine.filter(t => t.status === 'done' && t.completedAt >= start).length;
   const done = mine.length - open.length;
-  const myDay = mine.filter(isMyDay).length;
+  const planned = mine.filter(planBucket).length, planToday = mine.filter(t => planBucket(t) === 'today').length;
   // the cards are also the list filter: the one you are looking at is highlighted
   const cur = state.status === 'open' && state.prio === 'urgent' ? 'urgent' : state.status;
   const kpi = (cls, go, icon, n, label, tip) =>
     `<button class="kpi ${cls}${cur === go ? ' on' : ''}" data-go="${go}" title="${tip}" aria-pressed="${cur === go}"><div class="kpi-ic">${ic(icon)}</div><div class="kpi-body"><div class="kpi-num">${n}</div><div class="kpi-lbl">${label}</div></div></button>`;
   $('#stats').innerHTML =
     kpi('k-open', 'open', 'listChecks', open.length, `Open${prog ? `<span class="sep"> · </span><b class="k-prog">${prog} in progress</b>` : ''}`, `Everything not done yet — ${prog} in progress, ${pending} not started`) +
-    kpi('k-myday', 'today', 'target', myDay, 'My Day', 'Tasks you planned for today') +
+    kpi('k-myday', 'today', 'target', planned, `My Plan${planned ? `<span class="sep"> · </span><b>${planToday} today</b>` : ''}`, 'Tasks you picked for today, tomorrow and the next few days') +
     kpi('k-urgent' + (urgent ? ' hot' : ''), 'urgent', 'flame', urgent, 'Urgent', 'Urgent tasks not done yet') +
     kpi('k-done', 'done', 'checkCircle', done, `Completed${doneToday ? `<span class="sep"> · </span><b>${doneToday} today</b>` : ''}`, `All completed tasks (${doneToday} today)`) +
     ((follow || state.status === 'follow')
@@ -834,8 +879,8 @@ function render() {
   if (state.view === 'excel') renderExcel(list);
   else if (state.view === 'notepad') renderNotepad(list);
   else if (state.view === 'list') {
-    $('#list').classList.toggle('grouped', listGrouped() && list.length > 0);
-    $('#list').innerHTML = list.length ? (listGrouped() ? groupedListHTML(list) : list.map((t, i) => cardHTML(t, i + 1)).join(''))
+    $('#list').classList.toggle('grouped', planGrouped() || (listGrouped() && list.length > 0));
+    $('#list').innerHTML = planGrouped() ? planListHTML(list) : list.length ? (listGrouped() ? groupedListHTML(list) : list.map((t, i) => cardHTML(t, i + 1)).join(''))
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
         ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
         : '<b>No tasks yet</b>Type above, or just press <kbd>Ctrl</kbd> <kbd>V</kbd> to paste a screenshot.'}</div>`;
@@ -1265,7 +1310,7 @@ function bindCardDrag() {
   let d = null;          // the drag in progress
   let swallowClick = false;
   const HOLD = 320, MOVE = 6;
-  const containerOf = el => el?.closest('#list, #board .col-body');
+  const containerOf = el => el?.closest('#list .plan-group .lg-body, #list, #board .col-body');
   const startOk = e => state.rearrange && !pick.on && !window.VIEW_ONLY && state.page === 'tasks' && (state.view === 'list' || state.view === 'board')
     && (e.button === 0 || e.pointerType === 'touch') && !e.target.closest('button, a, input, textarea, select, [data-img], .thumb');
 
@@ -1287,13 +1332,13 @@ function bindCardDrag() {
     const under = document.elementFromPoint(x, y);
     d.float.style.visibility = '';
     let box = containerOf(under) || under?.closest('#board .col')?.querySelector('.col-body');
-    if (!box) return;
+    if (!box || (box.id === 'list' && d.card.closest('.plan-group'))) return;   // My Plan: only drop inside a section
     $$('#board .col').forEach(c => c.classList.toggle('over', c.contains(box) && state.view === 'board'));
     const target = under.closest('.card');
     if (target && target !== d.card && box.contains(target)) {
       const r = target.getBoundingClientRect();
       // list = one column, so up/down decides; board rows run left→right, so left/right decides
-      const before = box.id === 'list' ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
+      const before = state.view === 'list' ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
       if (before ? target.previousElementSibling !== d.card : target.nextElementSibling !== d.card) target[before ? 'before' : 'after'](d.card);
     } else if (!target && d.card.parentElement !== box) {
       box.append(d.card);
@@ -1325,12 +1370,13 @@ function bindCardDrag() {
         const box = d.card.parentElement;
         const near = el => el && el.classList.contains('card') ? tasks.find(x => x.id === el.dataset.id) : null;
         const prev = near(d.card.previousElementSibling), next = near(d.card.nextElementSibling);
-        const lane = box.closest('.col')?.dataset.s;
-        const moved = prev?.id !== d.prevId || next?.id !== d.nextId || (lane && lane !== t.status);
+        const lane = box.closest('.col')?.dataset.s, day = box.closest('.plan-group')?.dataset.planGroup;
+        const moved = (day && day !== planBucket(t)) || prev?.id !== d.prevId || next?.id !== d.nextId || (lane && lane !== t.status);
         if (moved) {
           useManualOrder();
           placeBetween(t, prev, next);
           if (lane && lane !== t.status) setStatus(t, lane);
+          if (day && day !== planBucket(t)) setPlan(t, day);
         }
       }
       render();
@@ -1475,6 +1521,7 @@ function bind() {
   // cards (list + board share the same handler)
   const onCard = e => {
     const gh = e.target.closest('[data-gfold]'); if (gh) { e.stopPropagation(); return toggleGroupShut(gh.dataset.gfold); }
+    if (e.target.closest('[data-goopen]')) { e.stopPropagation(); setStatusTab('open'); return render(); }
     const card = e.target.closest('.card'); if (!card) return;
     const t = tasks.find(x => x.id === card.dataset.id); if (!t) return;
     if (pick.on) { e.stopPropagation(); return togglePick(t.id, e.shiftKey); }
@@ -1482,6 +1529,7 @@ function bind() {
     if (act) {
       e.stopPropagation();
       if (act.dataset.act === 'fold') return toggleCollapse(t.id);
+      if (act.dataset.act === 'plan') return setPlan(t, act.classList.contains('on') ? '' : act.dataset.b);
       if (act.dataset.act === 'follow') return toggleFollow(t);
       if (act.dataset.act === 'drop') return toggleDrop(t);
       if (act.dataset.act === 'copy') return copyText(t);
@@ -1533,7 +1581,7 @@ function bind() {
   $('#mAssignee').onchange = e => modalField('assignee', e.target.value.trim(), 'Assigned to');
   $('#mPlan').onchange = e => modalField('plan', e.target.value, 'Planned for');
   $$('[data-plan]').forEach(b => b.onclick = () => {
-    const v = b.dataset.plan === '' ? '' : addDays(todayStr(), +b.dataset.plan);
+    const v = planDate(b.dataset.plan);
     $('#mPlan').value = v; modalField('plan', v, 'Planned for');
   });
   // steps
@@ -1666,7 +1714,10 @@ function bind() {
     setTimeout(() => toast(`🧹 ${plural(empty.length, 'empty task')} removed (#${empty.map(t => t.no).join(', #')}) — it is in History if you need it`), 1500);
   }
   GSheet.bindOwner();
+  if (tasks.some(t => planBucket(t) && !t.follow && (!state.person || peopleOf(t).includes(state.person)))) state.status = 'today';   // start on your plan, not the full list
   render();
+  let day = todayStr();   // tab left open overnight: Tomorrow becomes Today when you come back to it
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && day !== todayStr()) { day = todayStr(); if (!openId) render(); } });
   checkBackup();
   Sync.init();
   if (state.page === 'tasks') $('#qText').focus();
