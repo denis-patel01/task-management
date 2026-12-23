@@ -346,8 +346,8 @@ function setGroup(on) {
   $('#btnGroup')?.classList.toggle('sel', on);
   render();
 }
-function groupedListHTML(list) {
-  let sr = 0;   // running serial continues down the whole list, across the status sections
+function groupedListHTML(list, sr = 0) {
+    // running serial continues down the whole list, across the status sections
   return STATUS_GROUPS
     .map(([s, label]) => [s, label, list.filter(t => t.status === s)])
     .filter(([, , items]) => items.length)
@@ -380,6 +380,21 @@ function planListHTML(list) {
           || `<div class="plan-empty">${PLAN_EMPTY[b]}${window.VIEW_ONLY ? '' : ` <button type="button" class="linkish" data-goopen>Pick from Open tasks</button>`}</div>`}</div>
       </div>`;
   }).join('');
+}
+// Open tab: tasks already in My Plan sit in their own highlighted section at the very bottom,
+// so the top of the list is only what you still have to decide about.
+const planLast = () => state.status === 'open' && state.view === 'list';
+function openListHTML(list) {
+  const rest = list.filter(t => !planBucket(t)), plan = list.filter(planBucket);
+  let sr = rest.length;
+  const shut = groupShut.has('planned');
+  return (listGrouped() ? groupedListHTML(rest) : rest.map((t, i) => cardHTML(t, i + 1)).join('')) + `<div class="lgroup planned-group${shut ? ' shut' : ''}">
+        <button type="button" class="lg-head pg-today" data-gfold="planned" aria-expanded="${!shut}" title="Hide or show this section">
+          <span class="lg-caret">${ic('chevron')}</span><span class="dot"></span>
+          <span class="lg-name">Already in My Plan</span><span class="lg-sub">today, tomorrow and the next few days</span><span class="lg-count">${plan.length}</span>
+        </button>
+        <div class="lg-body">${plan.map(t => cardHTML(t, ++sr)).join('')}</div>
+      </div>`;
 }
 const niceDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
 function setPlan(t, b) {   // b: today / tomorrow / later, or '' = take it off the plan
@@ -573,12 +588,13 @@ function filtered() {
     if (q && !(`#${t.no} ${t.title || ''} ${t.text} ${t.who} ${t.module || ''} ${t.assignee || ''} ${stepsOf(t).map(x => x.text + ' ' + (x.who || '')).join(' ')} ${(t.notes || []).map(n => n.text).join(' ')}`.toLowerCase().includes(q))) return false;
     return true;
   });
-  if (state.status === 'today') {   // keep the sections together, each in the order you picked
-    const rank = t => PLAN_GROUPS.findIndex(g => g[0] === planBucket(t)), inner = SORTS[state.sort] || SORTS.prio;
-    return list.sort((a, b) => rank(a) - rank(b) || inner(a, b));
-  }
   if (state.status === 'done' && state.sort === 'prio') return list.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
   const by = SORTS[state.sort] || SORTS.prio;
+  if (state.status === 'today' || planLast()) {   // keep the plan sections together (after everything unplanned), each in the order you picked
+    const rank = t => PLAN_GROUPS.findIndex(g => g[0] === planBucket(t));
+    const busy = t => (planLast() && state.sort === 'prio' && t.status !== 'progress' ? 1 : 0);
+    return list.sort((a, b) => rank(a) - rank(b) || busy(a) - busy(b) || by(a, b));
+  }
   // "Smart" (prio) sort floats in-progress tasks to the top; but when you pick an explicit
   // order like Newest / Oldest / Due, honour it exactly — don't reshuffle by status.
   if (state.sort === 'prio') { const busy = t => (t.status === 'progress' ? 0 : 1); return list.sort((a, b) => busy(a) - busy(b) || by(a, b)); }
@@ -880,7 +896,7 @@ function render() {
   else if (state.view === 'notepad') renderNotepad(list);
   else if (state.view === 'list') {
     $('#list').classList.toggle('grouped', planGrouped() || (listGrouped() && list.length > 0));
-    $('#list').innerHTML = planGrouped() ? planListHTML(list) : list.length ? (listGrouped() ? groupedListHTML(list) : list.map((t, i) => cardHTML(t, i + 1)).join(''))
+    $('#list').innerHTML = planGrouped() ? planListHTML(list) : planLast() && list.some(planBucket) ? openListHTML(list) : list.length ? (listGrouped() ? groupedListHTML(list) : list.map((t, i) => cardHTML(t, i + 1)).join(''))
       : `<div class="empty"><div class="empty-ic">${ic(tasks.length ? 'party' : 'inbox')}</div>${tasks.length
         ? '<b>All clear here</b>Nothing matches this filter. Nice work!'
         : '<b>No tasks yet</b>Type above, or just press <kbd>Ctrl</kbd> <kbd>V</kbd> to paste a screenshot.'}</div>`;
@@ -1310,7 +1326,7 @@ function bindCardDrag() {
   let d = null;          // the drag in progress
   let swallowClick = false;
   const HOLD = 320, MOVE = 6;
-  const containerOf = el => el?.closest('#list .plan-group .lg-body, #list, #board .col-body');
+  const containerOf = el => el?.closest('#list .plan-group .lg-body, #list .planned-group .lg-body, #list, #board .col-body');
   const startOk = e => state.rearrange && !pick.on && !window.VIEW_ONLY && state.page === 'tasks' && (state.view === 'list' || state.view === 'board')
     && (e.button === 0 || e.pointerType === 'touch') && !e.target.closest('button, a, input, textarea, select, [data-img], .thumb');
 
@@ -1332,7 +1348,7 @@ function bindCardDrag() {
     const under = document.elementFromPoint(x, y);
     d.float.style.visibility = '';
     let box = containerOf(under) || under?.closest('#board .col')?.querySelector('.col-body');
-    if (!box || (box.id === 'list' && d.card.closest('.plan-group'))) return;   // My Plan: only drop inside a section
+    if (!box || (box.id === 'list' && d.card.closest('.plan-group, .planned-group')) || (box.closest('.planned-group') && !d.card.closest('.planned-group'))) return;   // plan sections: cards stay inside them
     $$('#board .col').forEach(c => c.classList.toggle('over', c.contains(box) && state.view === 'board'));
     const target = under.closest('.card');
     if (target && target !== d.card && box.contains(target)) {

@@ -1845,3 +1845,7 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
   .plan-seg button { padding: 8px 10px; }
   .lg-sub { display: none; }
 }
+/* Open tab: tasks already in My Plan, at the bottom in the plan colour */
+.planned-group { margin-top: 14px; padding: 10px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--plan) 30%, transparent); background: color-mix(in srgb, var(--plan) 9%, transparent); grid-template-columns: minmax(0, 1fr); }
+.planned-group .lg-body { grid-template-columns: minmax(0, 1fr); }
+.planned-group .card { background: color-mix(in srgb, var(--plan) 10%, var(--surface)); border-color: color-mix(in srgb, var(--plan) 34%, var(--border)); }
