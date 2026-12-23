@@ -1841,3 +1841,14 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
 .planned-group { margin-bottom: 14px; padding: 10px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--plan) 30%, transparent); background: color-mix(in srgb, var(--plan) 9%, transparent); grid-template-columns: minmax(0, 1fr); }
 .planned-group .lg-body { grid-template-columns: minmax(0, 1fr); }
 .planned-group .card { background: color-mix(in srgb, var(--plan) 10%, var(--surface)); border-color: color-mix(in srgb, var(--plan) 34%, var(--border)); }
+/* phone: nothing may be wider than the screen (it pushed pop-ups off the right edge); the top buttons slide sideways */
+@media (max-width: 760px) {
+  #list, .lgroup, .lgroup .lg-body { grid-template-columns: minmax(0, 1fr); }
+  .planned-group { padding: 8px; }
+  .card-foot, .card-foot .acts { flex-wrap: wrap; min-width: 0; }
+  .top .brand { flex: 0 0 auto; }
+  .top .brand > :not(:first-child) { display: none; }
+  .top .top-actions { flex: 1 1 0; min-width: 0; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .top .top-actions::-webkit-scrollbar { display: none; }
+  .top .top-actions > * { flex: none; }
+}

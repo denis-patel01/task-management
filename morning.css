@@ -1,0 +1,16 @@
+/* Morning reminder pop-up (morning.js) */
+.morn-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.morn-n { padding: 12px 14px; border-radius: 16px; font-size: 13px; font-weight: 700; color: var(--plan-ink); background: color-mix(in srgb, var(--plan) 11%, var(--surface)); }
+.morn-n b { display: block; font-size: 28px; line-height: 1.15; }
+.morn-n:nth-child(2) { color: var(--muted); background: var(--surface-2); }
+.morn-n.late:nth-child(2) { color: #dc2626; background: color-mix(in srgb, #ef4444 11%, var(--surface)); }
+[data-theme="dark"] .morn-n.late:nth-child(2) { color: #fca5a5; }
+.morn-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.morn-row {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 12px; font: inherit; font-size: 14px; font-weight: 600; text-align: left;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; cursor: pointer;
+}
+.morn-row:hover { border-color: color-mix(in srgb, var(--plan) 45%, var(--border)); background: color-mix(in srgb, var(--plan) 6%, var(--surface)); }
+.morn-t { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.morn-row .chip { flex: none; }
+#mornGo { width: 100%; justify-content: center; margin-top: 16px; }
