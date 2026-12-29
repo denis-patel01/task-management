@@ -8,6 +8,7 @@ const ClaudeLog = (() => {
   const F = { q: '', project: '', status: '', shown: STEP };
   let view = 'cards'; try { if (localStorage.getItem('claudeView') === 'compact') view = 'compact'; } catch { /* storage blocked: cards */ }
   const fold = new Map();                 // day → open or shut, once you clicked it
+  let foldAll = null;                      // Expand all = true, Collapse all = false, null = the usual way
   let days = [], loaded = false, busy = false, err = '', lastOk = 0;
 
   /* ---- own small storage, apart from the tasks ---- */
@@ -152,7 +153,7 @@ const ClaudeLog = (() => {
     const opts = '<option value="">All projects</option>' + names.map(n => `<option${n === F.project ? ' selected' : ''}>${esc(n)}</option>`).join('');
     if (pr && pr.dataset.o !== opts) { pr.dataset.o = opts; pr.innerHTML = opts; }
     const compact = view === 'compact', all = shownDays(), vis = all.slice(0, F.shown);
-    el.innerHTML = vis.map((d, n) => `<details class="sr-acc cl-day" data-day="${d.id}"${(fold.has(d.id) ? fold.get(d.id) : compact || n < OPEN_FIRST) ? ' open' : ''}>
+    el.innerHTML = vis.map((d, n) => `<details class="sr-acc cl-day" data-day="${d.id}"${(fold.has(d.id) ? fold.get(d.id) : foldAll ?? (compact || n < OPEN_FIRST)) ? ' open' : ''}>
         <summary>${ic('right')}<b>${niceDay(d.id)}</b><span class="muted">${weekday(d.id)}</span><span class="sr-dline"></span><span class="muted">${plural(d.items.length, 'item')}</span></summary>
         <div class="${compact ? 'cl-lines' : 'cl-list'}">${d.items.map(i => (compact ? lineHTML : itemHTML)(d.id, i)).join('')}</div>
       </details>`).join('')
@@ -173,6 +174,10 @@ const ClaudeLog = (() => {
           <label class="sr-search">${ic('search')}<input id="clQ" type="search" placeholder="Search Claude work…" autocomplete="off"></label>
           <select id="clProject" class="select" title="Project"></select>
           <select id="clStatus" class="select" title="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
+          <div class="cl-folds" role="group" aria-label="Open or close all dates">
+            <button type="button" class="soft-btn" data-cl-fold="1" title="Open every date">${ic('chevron')}Expand all</button>
+            <button type="button" class="soft-btn" data-cl-fold="" title="Close every date">${ic('right')}Collapse all</button>
+          </div>
           <div class="seg" id="clView" role="group" aria-label="View">
             <button type="button" data-v="cards" title="Full cards">${ic('board')}<span>Cards</span></button>
             <button type="button" data-v="compact" title="One line per task">${ic('list')}<span>Compact</span></button>
@@ -190,6 +195,8 @@ const ClaudeLog = (() => {
       if (x) return remove(x.dataset.day, x.dataset.clDel);
       if (e.target.closest('#clRefresh')) return pull();
       if (e.target.closest('#clMore')) { F.shown += STEP; return paintBody(); }
+      const f = e.target.closest('[data-cl-fold]');
+      if (f) { foldAll = !!f.dataset.clFold; fold.clear(); return paintBody(); }
       const v = e.target.closest('#clView button');
       if (v) { if (v.dataset.v !== view) { setView(v.dataset.v); paintBody(); } return; }
       const s = e.target.closest('.cl-day > summary');

@@ -22,6 +22,8 @@
 .cl-next { margin: 8px 0 0; font-size: 14px; color: var(--pending-ink, #b45309); overflow-wrap: anywhere; }
 .cl-more { display: flex; margin: 12px auto 0; }
 body:has(#pageClaude:not([hidden])) #fab { display: none !important; }
+.cl-folds { display: flex; flex: none; gap: 6px; }
+.cl-folds .soft-btn { white-space: nowrap; }
 #clView { flex: none; }
 #clView button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 #clView svg { width: 15px; height: 15px; }
@@ -41,6 +43,7 @@ body:has(#pageClaude:not([hidden])) #fab { display: none !important; }
 @media (max-width: 640px) {
   .cl-proj { display: none; }
   .cl-more-info { padding-left: 14px; }
-  #clView { width: 100%; }
+  .cl-folds, #clView { width: 100%; }
+  .cl-folds .soft-btn { flex: 1; justify-content: center; }
   #clView button { flex: 1; }
 }
