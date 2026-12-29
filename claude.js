@@ -3,7 +3,7 @@
    This page only reads those files. It has its own storage and its own download, so nothing here can change
    Tasks, Journal or Meetings, and a problem here can never stop the normal sync. */
 const ClaudeLog = (() => {
-  const API = 'https://api.github.com', FILE = /^(\d{4}-\d{2}-\d{2})\.json$/, STEP = 14, OPEN_FIRST = 3;
+  const API = 'https://api.github.com', FILE = /^(\d{4}-\d{2}-\d{2})\.json$/, STEP = 14, OPEN_FIRST = 3, WAIT = 30000;   // WAIT: a stuck download gives up after 30 seconds
   const STATUS = { done: ['Done', 'done', 'checkCircle'], progress: ['In progress', 'progress', 'play'], waiting: ['Waiting', 'pending', 'clock'] };
   const F = { q: '', project: '', status: '', shown: STEP };
   const fold = new Map();                 // day → open or shut, once you clicked it
@@ -26,7 +26,7 @@ const ClaudeLog = (() => {
   async function gh(path, opts = {}) {
     const c = cfg();
     const r = await fetch(`${API}/repos/${c.repo}/contents/${path}${opts.method ? '' : `?ref=${encodeURIComponent(c.branch || 'main')}`}`, {
-      cache: 'no-store', ...opts, headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', ...(opts.headers || {}) },
+      cache: 'no-store', signal: AbortSignal.timeout(WAIT), ...opts, headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', ...(opts.headers || {}) },
     });
     if (!r.ok) { const e = new Error(r.status === 401 ? 'The sync token is wrong or expired' : `Could not reach the storage (${r.status})`); e.status = r.status; throw e; }
     return r;
@@ -41,6 +41,24 @@ const ClaudeLog = (() => {
     }));
     return { id, items, removed: list(raw?.removed, 500), updatedAt: +raw?.updatedAt || 0, sha };
   }
+  /** every day file in one request (the normal way needs one request per day): day → { sha, text } */
+  async function allAtOnce() {
+    const c = cfg(), [owner, name] = c.repo.split('/');
+    const query = 'query($owner:String!,$name:String!,$at:String!){repository(owner:$owner,name:$name){object(expression:$at){... on Tree{entries{name oid object{... on Blob{text isTruncated}}}}}}}';
+    const r = await fetch(`${API}/graphql`, {
+      method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(WAIT), headers: { Authorization: 'Bearer ' + c.token },
+      body: JSON.stringify({ query, variables: { owner, name, at: `${c.branch || 'main'}:claude` } }),
+    });
+    const entries = r.ok ? (await r.json()).data?.repository?.object?.entries || [] : [];
+    return new Map(entries.filter(e => FILE.test(e.name) && e.object?.text && !e.object.isTruncated).map(e => [e.name.match(FILE)[1], { sha: e.oid, text: e.object.text }]));
+  }
+  const parse = text => { try { return JSON.parse(text); } catch { return null; } };   // unreadable file: show the day as empty, carry on
+  async function keep(got) {
+    const ids = new Set(got.map(d => d.id));
+    days = [...days.filter(d => !ids.has(d.id)), ...got];
+    await tx('readwrite', s => { got.forEach(d => s.put(d)); });
+    paintBody();
+  }
   async function pull() {
     if (busy || window.VIEW_ONLY || !cfg() || !navigator.onLine) return;
     busy = true; paintTop();
@@ -50,20 +68,20 @@ const ClaudeLog = (() => {
       try { files = await (await gh('claude')).json(); } catch (e) { if (e.status !== 404) throw e; }   // 404 = nothing saved yet
       const remote = new Map(files.filter(f => FILE.test(f.name)).map(f => [f.name.match(FILE)[1], f.sha]));
       const have = new Map(days.map(d => [d.id, d.sha]));
-      const want = [...remote].filter(([id, sha]) => have.get(id) !== sha);
+      let want = [...remote].filter(([id, sha]) => have.get(id) !== sha).sort((a, b) => b[0].localeCompare(a[0]));   // newest day first
+      if (want.length > 3) {
+        const all = await allAtOnce().catch(() => new Map());     // not possible: the day-by-day way below does it
+        const got = want.filter(([id]) => all.has(id)).map(([id]) => tidy(id, parse(all.get(id).text), all.get(id).sha));
+        if (got.length) await keep(got);
+        want = want.filter(([id]) => !all.has(id));
+      }
       for (let i = 0; i < want.length; i += 6) {
-        await Promise.all(want.slice(i, i + 6).map(async ([id, sha]) => {
-          let raw = null;
-          try { raw = JSON.parse(await (await gh(`claude/${id}.json`, { headers: { Accept: 'application/vnd.github.raw+json' } })).text()); }
-          catch (e) { if (e.status) throw e; }          // unreadable file: show the day as empty, carry on
-          const day = tidy(id, raw, sha);
-          days = [...days.filter(d => d.id !== id), day];
-          await tx('readwrite', s => s.put(day)); changed = true;
-        }));
+        await keep(await Promise.all(want.slice(i, i + 6).map(async ([id, sha]) =>
+          tidy(id, parse(await (await gh(`claude/${id}.json`, { headers: { Accept: 'application/vnd.github.raw+json' } })).text()), sha))));
       }
       for (const d of [...days]) if (!remote.has(d.id)) { days = days.filter(x => x !== d); await tx('readwrite', s => s.delete(d.id)); changed = true; }
       err = ''; lastOk = Date.now();
-    } catch (e) { err = e.message; }
+    } catch (e) { err = e.name === 'TimeoutError' ? 'The storage is slow to answer. Press Refresh to try again' : e.message; }
     busy = false;
     paintTop(); if (changed) paintBody();
   }
