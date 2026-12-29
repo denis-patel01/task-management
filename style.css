@@ -1837,11 +1837,16 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
   .plan-seg button { padding: 8px 10px; }
   .lg-sub { display: none; }
 }
-/* Open tab: tasks in My Plan, at the top. Only the heading has the plan colour; every task is its own
-   card: edge = priority, top strip = status (or the colour picked for that card) */
-.planned-group { gap: 14px; margin-bottom: 26px; grid-template-columns: minmax(0, 1fr); }
-.planned-group > .lg-head { padding-top: 12px; padding-bottom: 12px; border-color: color-mix(in srgb, var(--plan) 32%, transparent); background: linear-gradient(100deg, color-mix(in srgb, var(--plan) 18%, var(--surface)), color-mix(in srgb, var(--brand-2) 7%, var(--surface))); }
-.planned-group .lg-body { gap: 18px; grid-template-columns: minmax(0, 1fr); }
+/* Open tab: tasks in My Plan, at the top. One outlined panel with a solid heading on top and the tasks inside it;
+   every task is its own white card: edge = priority, top strip = status (or the colour picked for that card) */
+.planned-group { gap: 0; margin-bottom: 28px; border: 2px solid color-mix(in srgb, var(--plan) 62%, var(--surface)); border-radius: 22px; background: color-mix(in srgb, var(--plan) 9%, var(--bg)); box-shadow: 0 18px 40px -24px color-mix(in srgb, var(--plan) 70%, transparent); grid-template-columns: minmax(0, 1fr); }
+.planned-group > .lg-head, .planned-group > .lg-head:hover { margin: -2px; width: calc(100% + 4px); padding: 13px 18px; border: 0; border-radius: 22px 22px 0 0; font-size: 15px; color: #fff; background: linear-gradient(100deg, #4f46e5, #7c3aed); }
+.planned-group.shut > .lg-head { border-radius: 22px; }
+.planned-group > .lg-head .lg-caret { color: #fff; }
+.planned-group > .lg-head .dot { background: #fff; box-shadow: none; }
+.planned-group > .lg-head .lg-sub { color: rgba(255, 255, 255, .86); }
+.planned-group > .lg-head .lg-count { color: #4f46e5; background: #fff; border-color: transparent; }
+.planned-group .lg-body { gap: 16px; padding: 18px 16px 16px; grid-template-columns: minmax(0, 1fr); }
 .planned-group .lg-body > .card { --edge: var(--p); --strip: var(--s); padding-left: 18px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--surface)); border-left: 5px solid var(--edge); background: var(--surface); box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 10px 24px -12px rgba(15, 23, 42, .2); }
 .planned-group .lg-body > .card.tinted { --edge: var(--card-tint); --strip: var(--card-tint); }
 .planned-group .lg-body > .card:hover { border-color: color-mix(in srgb, var(--strip) 45%, var(--surface)); border-left-color: var(--edge); box-shadow: 0 2px 4px rgba(15, 23, 42, .05), 0 18px 36px -14px color-mix(in srgb, var(--strip) 45%, transparent); }
@@ -1851,7 +1856,7 @@ html.uttrayan .fab { animation: uttglow 3s ease-in-out infinite; }
 /* phone: nothing may be wider than the screen (it pushed pop-ups off the right edge); the top buttons slide sideways */
 @media (max-width: 760px) {
   #list, .lgroup, .lgroup .lg-body { grid-template-columns: minmax(0, 1fr); }
-  .planned-group .lg-body { gap: 14px; }
+  .planned-group .lg-body { gap: 12px; padding: 12px 8px 8px; }
   .planned-group .card:not(.collapsed) > .card-top { margin: -13px -14px 12px -18px; padding-right: 14px; }
   .card-foot, .card-foot .acts { flex-wrap: wrap; min-width: 0; }
   .top .brand { flex: 0 0 auto; }
