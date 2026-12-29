@@ -22,3 +22,25 @@
 .cl-next { margin: 8px 0 0; font-size: 14px; color: var(--pending-ink, #b45309); overflow-wrap: anywhere; }
 .cl-more { display: flex; margin: 12px auto 0; }
 body:has(#pageClaude:not([hidden])) #fab { display: none !important; }
+#clView { flex: none; }
+#clView button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#clView svg { width: 15px; height: 15px; }
+/* compact view: one line per task */
+.cl-lines { margin: 4px 0 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+.cl-line + .cl-line { border-top: 1px solid var(--border); }
+.cl-line > summary { display: flex; align-items: center; gap: 10px; padding: 9px 14px; font-size: 14px; list-style: none; cursor: pointer; }
+.cl-line > summary::-webkit-details-marker { display: none; }
+.cl-line > summary:hover, .cl-line[open] > summary { background: var(--surface-3); }
+.cl-line > summary:focus-visible { outline: 2px solid var(--s); outline-offset: -2px; }
+.cl-dot { flex: none; display: grid; color: var(--s); }
+.cl-dot svg { width: 16px; height: 16px; }
+.cl-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-proj { flex: 0 1 auto; max-width: 34%; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-more-info { padding: 6px 14px 12px 40px; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.cl-more-info p { margin: 0 0 6px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .cl-proj { display: none; }
+  .cl-more-info { padding-left: 14px; }
+  #clView { width: 100%; }
+  #clView button { flex: 1; }
+}

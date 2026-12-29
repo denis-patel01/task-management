@@ -6,6 +6,7 @@ const ClaudeLog = (() => {
   const API = 'https://api.github.com', FILE = /^(\d{4}-\d{2}-\d{2})\.json$/, STEP = 14, OPEN_FIRST = 3, WAIT = 30000;   // WAIT: a stuck download gives up after 30 seconds
   const STATUS = { done: ['Done', 'done', 'checkCircle'], progress: ['In progress', 'progress', 'play'], waiting: ['Waiting', 'pending', 'clock'] };
   const F = { q: '', project: '', status: '', shown: STEP };
+  let view = 'cards'; try { if (localStorage.getItem('claudeView') === 'compact') view = 'compact'; } catch { /* storage blocked: cards */ }
   const fold = new Map();                 // day → open or shut, once you clicked it
   let days = [], loaded = false, busy = false, err = '', lastOk = 0;
 
@@ -127,6 +128,19 @@ const ClaudeLog = (() => {
       ${i.next ? `<p class="cl-next"><b>Still to do:</b> ${esc(i.next)}</p>` : ''}
     </article>`;
   };
+  /** compact view: one line per task; a click opens the rest */
+  const lineHTML = (day, i) => {
+    const [label, cls, icon] = STATUS[i.status];
+    return `<details class="cl-line s-${cls}">
+      <summary title="${esc(i.title)}"><span class="cl-dot" role="img" aria-label="${label}" title="${label}">${ic(icon)}</span><span class="cl-name">${esc(i.title)}</span>${i.project ? `<span class="muted cl-proj">${esc(i.project)}</span>` : ''}</summary>
+      <div class="cl-more-info">${i.points.map(p => `<p>${esc(p)}</p>`).join('')}${i.next ? `<p class="cl-next"><b>Still to do:</b> ${esc(i.next)}</p>` : ''}
+        <button type="button" class="soft-btn" data-cl-del="${esc(i.id)}" data-day="${day}">${ic('x')}<span>Remove from this list</span></button></div>
+    </details>`;
+  };
+  const setView = v => {
+    view = v; try { localStorage.setItem('claudeView', v); } catch { /* not remembered, still works */ }
+    document.querySelectorAll('#clView button').forEach(b => { const on = b.dataset.v === v; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  };
   function paintTop() {
     const el = $('#clState'); if (!el) return;
     el.textContent = !cfg() ? 'Sync is off on this device' : busy ? 'Checking for new work…' : err ? err : lastOk ? `Checked ${new Date(lastOk).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
@@ -137,10 +151,10 @@ const ClaudeLog = (() => {
     const pr = $('#clProject'), names = [...new Set(days.flatMap(d => d.items.map(i => i.project)).filter(Boolean))].sort();
     const opts = '<option value="">All projects</option>' + names.map(n => `<option${n === F.project ? ' selected' : ''}>${esc(n)}</option>`).join('');
     if (pr && pr.dataset.o !== opts) { pr.dataset.o = opts; pr.innerHTML = opts; }
-    const all = shownDays(), vis = all.slice(0, F.shown);
-    el.innerHTML = vis.map((d, n) => `<details class="sr-acc cl-day" data-day="${d.id}"${(fold.has(d.id) ? fold.get(d.id) : n < OPEN_FIRST) ? ' open' : ''}>
+    const compact = view === 'compact', all = shownDays(), vis = all.slice(0, F.shown);
+    el.innerHTML = vis.map((d, n) => `<details class="sr-acc cl-day" data-day="${d.id}"${(fold.has(d.id) ? fold.get(d.id) : compact || n < OPEN_FIRST) ? ' open' : ''}>
         <summary>${ic('right')}<b>${niceDay(d.id)}</b><span class="muted">${weekday(d.id)}</span><span class="sr-dline"></span><span class="muted">${plural(d.items.length, 'item')}</span></summary>
-        <div class="cl-list">${d.items.map(i => itemHTML(d.id, i)).join('')}</div>
+        <div class="${compact ? 'cl-lines' : 'cl-list'}">${d.items.map(i => (compact ? lineHTML : itemHTML)(d.id, i)).join('')}</div>
       </details>`).join('')
       + (all.length > vis.length ? `<button type="button" class="soft-btn cl-more" id="clMore">Show older days (${all.length - vis.length} more)</button>` : '')
       || `<div class="empty"><div class="empty-ic">${ic('sparkle')}</div>${!cfg() ? '<b>Sync is off on this device</b>Turn on Sync at the top, then your Claude work shows here.'
@@ -159,9 +173,13 @@ const ClaudeLog = (() => {
           <label class="sr-search">${ic('search')}<input id="clQ" type="search" placeholder="Search Claude work…" autocomplete="off"></label>
           <select id="clProject" class="select" title="Project"></select>
           <select id="clStatus" class="select" title="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select>
+          <div class="seg" id="clView" role="group" aria-label="View">
+            <button type="button" data-v="cards" title="Full cards">${ic('board')}<span>Cards</span></button>
+            <button type="button" data-v="compact" title="One line per task">${ic('list')}<span>Compact</span></button>
+          </div>
         </div>
         <div id="clBody"></div>`;
-      bind();
+      bind(); setView(view);
     }
     if (!loaded) { loaded = true; try { days = (await tx('readonly', s => s.getAll())) || []; } catch (e) { err = 'Storage not available in this browser'; } paintTop(); paintBody(); pull(); return; }
     paintTop(); if (!$('#clBody').firstElementChild) paintBody();
@@ -172,6 +190,8 @@ const ClaudeLog = (() => {
       if (x) return remove(x.dataset.day, x.dataset.clDel);
       if (e.target.closest('#clRefresh')) return pull();
       if (e.target.closest('#clMore')) { F.shown += STEP; return paintBody(); }
+      const v = e.target.closest('#clView button');
+      if (v) { if (v.dataset.v !== view) { setView(v.dataset.v); paintBody(); } return; }
       const s = e.target.closest('.cl-day > summary');
       if (s) fold.set(s.parentElement.dataset.day, !s.parentElement.open);
     });
